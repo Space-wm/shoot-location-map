@@ -37,11 +37,11 @@
   #map,#pano{width:100%;height:100%;min-height:0}
   .paneWrap{position:relative;min-height:0;border-top:1px solid var(--line)}
   .paneWrap:first-child{border-top:0}
-  .hud{position:absolute;z-index:50;left:10px;top:10px;background:rgba(255,255,255,.95);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;max-width:min(560px,calc(100% - 20px));box-shadow:0 2px 8px rgba(0,0,0,.08)}
+  .hud{position:absolute;z-index:50;left:10px;bottom:34px;max-height:calc(100% - 60px);overflow:auto;background:rgba(255,255,255,.95);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;max-width:min(560px,calc(100% - 20px));box-shadow:0 2px 8px rgba(0,0,0,.08)}
   .hud b{font-size:13.5px}
   .hud .row{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
   .hud .row button{font-size:12px;padding:4px 8px}
-  .mode{position:absolute;z-index:50;right:10px;top:10px;display:flex;gap:6px}
+  .streetBtn{margin:6px 10px 0 0;font-size:12.5px;padding:6px 10px;box-shadow:0 1px 3px rgba(0,0,0,.2)}
   .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px;text-align:center;padding:20px;background:#efefec}
 
   .mk{transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;pointer-events:auto}
@@ -67,7 +67,7 @@
     aside{max-height:42vh}
     main{height:110vh}
   }
-  @media print{.tools,.mode,.hud .row{display:none}}
+  @media print{.tools,.streetBtn,.hud .row{display:none}}
 </style>
 </head>
 <body>
@@ -89,9 +89,6 @@
   <main>
     <div class="paneWrap">
       <div id="map"></div>
-      <div class="mode">
-        <button id="btnStreet" title="로드뷰가 있는 길을 파란 선으로 표시">로드뷰 길 표시</button>
-      </div>
       <div class="hud" id="hud" style="display:none"></div>
     </div>
     <div class="paneWrap">
@@ -217,7 +214,14 @@ async function loadNaver(){
 
 function initMap(){
   const first = sorted()[0];
-  map = new naver.maps.Map('map', { center: first ? new naver.maps.LatLng(first.lat, first.lng) : new naver.maps.LatLng(37.5666, 126.9784), zoom: 15, mapTypeControl: true, scaleControl: true });
+  map = new naver.maps.Map('map', { center: first ? new naver.maps.LatLng(first.lat, first.lng) : new naver.maps.LatLng(37.5666, 126.9784), zoom: 15, scaleControl: true,
+    mapTypeControl: true, mapTypeControlOptions: { style: naver.maps.MapTypeControlStyle.BUTTON, position: naver.maps.Position.TOP_RIGHT },
+    zoomControl: true, zoomControlOptions: { style: naver.maps.ZoomControlStyle.SMALL, position: naver.maps.Position.RIGHT_CENTER } });
+  // 로드뷰 길 버튼을 네이버 지도 컨트롤로 등록 → 일반/위성 버튼 아래에 겹치지 않게 쌓임
+  const streetCtl = new naver.maps.CustomControl('<button class="streetBtn" title="로드뷰가 있는 길을 파란 선으로 표시">🛣 로드뷰 길 표시</button>', { position: naver.maps.Position.TOP_RIGHT });
+  streetCtl.setMap(map);
+  const streetEl = streetCtl.getElement(); const streetBtn = streetEl.querySelector ? (streetEl.querySelector('button') || streetEl) : streetEl[0];
+  streetBtn.addEventListener('click', () => { const on = !streetLayer.getMap(); streetLayer.setMap(on ? map : null); streetBtn.classList.toggle('on', on); });
   streetLayer = new naver.maps.StreetLayer();
   naver.maps.Event.addListener(map, 'click', e => onMapClick(e.coord));
   drawMarkers();
@@ -334,7 +338,6 @@ $('#btnDelete').onclick = () => {
 
 /* ---------- 상단 버튼 ---------- */
 $('#btnAdd').onclick = () => { addMode = !addMode; $('#btnAdd').classList.toggle('on', addMode); if(addMode) toast('지도에서 촬영 장소를 클릭하세요'); };
-$('#btnStreet').onclick = e => { if(!streetLayer) return; const on = !streetLayer.getMap(); streetLayer.setMap(on ? map : null); e.target.classList.toggle('on', on); };
 $('#btnKey').onclick = () => $('#dlgKey').showModal();
 $('#formKey').addEventListener('submit', e => { const f = e.target;
   localStorage.setItem(KEYSTORE, JSON.stringify({ key: f.key.value.trim(), legacy: f.legacy.checked })); location.reload(); });
