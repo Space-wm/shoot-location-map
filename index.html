@@ -435,6 +435,36 @@ function initMap(){
   streetLayer = new naver.maps.StreetLayer();
   naver.maps.Event.addListener(map, 'click', e => onMapClick(e.coord));
   drawMarkers();
+  geocodePending();
+}
+
+/* 주소만 있고 좌표가 없는 일정은 네이버 주소 검색으로 위치를 채움 (공용 일정에도 같이 적용 → 노란 안내 안 뜸) */
+function geocodeOne(addr){
+  return new Promise(res => {
+    if(!naver.maps.Service) return res(null);
+    const road = (addr.match(/^.*?(로|길)\s*\d+(-\d+)?/) || [])[0];
+    const tries = [addr, road].filter((q, i, a) => q && a.indexOf(q) === i);
+    const next = () => { const q = tries.shift(); if(!q) return res(null);
+      naver.maps.Service.geocode({ query:q }, (st, r) => { const a = st === naver.maps.Service.Status.OK && r.v2.addresses && r.v2.addresses[0];
+        a ? res({ lat:+a.y, lng:+a.x }) : next(); }); };
+    next();
+  });
+}
+async function geocodePending(){
+  const todo = stops.filter(s => !hasPos(s) && s.address);
+  if(!todo.length) return;
+  const wasClean = sig(stops) === sharedSig; let n = 0;
+  for(const s of todo){
+    const c = await geocodeOne(s.address); if(!c) continue;
+    s.lat = c.lat; s.lng = c.lng; n++;
+    const sh = shared.find(x => x.id === s.id && x.address === s.address && !hasPos(x)); if(sh){ sh.lat = c.lat; sh.lng = c.lng; }
+  }
+  if(!n) return;
+  sharedSig = sig(shared);
+  if(!wasClean) save();
+  renderList(); drawMarkers(); updateBanner();
+  const first = todo.find(hasPos); if(first && !sorted().some(x => hasPos(x) && !todo.includes(x))) focusOn(new naver.maps.LatLng(first.lat, first.lng), 15);
+  toast(`주소로 ${n}곳의 위치를 찾았습니다. 지도에서 맞는지 확인해 주세요`);
 }
 
 /* 로드뷰 창 열기·닫기 (모바일: 위쪽 카드 / 데스크톱: 오른쪽 아래 창, 최소화 가능) */
