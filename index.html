@@ -316,7 +316,15 @@ async function loadData(){
   shared.forEach((s,i) => { s.id = s.id || 'p'+i; s.lat = toNum(s.lat); s.lng = toNum(s.lng); });
   sharedSig = sig(shared);
   let draft = null; try{ draft = JSON.parse(localStorage.getItem(STORE)); }catch(e){}
-  if(draft && Array.isArray(draft.stops) && sig(draft.stops) !== sharedSig){ stops = draft.stops; updateBanner(draft.base !== sharedSig); }
+  if(draft && Array.isArray(draft.stops) && draft.base !== sharedSig){
+    // 공용 일정이 그 사이 바뀌었으면, 내 수정은 지키면서 새로 생긴 장소·주소·좌표를 가져온다
+    draft.stops.forEach(d => { const sh = shared.find(x => x.id === d.id); if(!sh) return;
+      if(!d.address && sh.address) d.address = sh.address;
+      if(!hasPos(d) && hasPos(sh)){ d.lat = sh.lat; d.lng = sh.lng; } });
+    shared.forEach(sh => { if(!draft.stops.some(d => d.id === sh.id)) draft.stops.push(JSON.parse(JSON.stringify(sh))); });
+    draft.base = sharedSig; try{ localStorage.setItem(STORE, JSON.stringify(draft)); }catch(e){}
+  }
+  if(draft && Array.isArray(draft.stops) && sig(draft.stops) !== sharedSig){ stops = draft.stops; updateBanner(); }
   else { stops = JSON.parse(JSON.stringify(shared)); localStorage.removeItem(STORE); updateBanner(); }
 }
 function updateBanner(stale){
@@ -330,7 +338,7 @@ function updateBanner(stale){
     localStorage.removeItem(STORE); stops = JSON.parse(JSON.stringify(shared)); selId = null; $('#hud').style.display='none'; updateBanner(); renderList(); drawMarkers(); };
 }
 function save(){ localStorage.setItem(STORE, JSON.stringify({ base: sharedSig, stops: clean(stops) })); updateBanner(); }
-function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2200); }
+function toast(msg, ms=2200){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),ms); }
 const startMin = t => { const m = String(t||'').match(/(\d{1,2}):(\d{2})/); return m ? (+m[1])*60 + (+m[2]) : 9999; };
 const endMin = t => { const m = String(t||'').match(/(\d{1,2}):(\d{2})\D+(\d{1,2}):(\d{2})/); return m ? (+m[3])*60 + (+m[4]) : startMin(t); };
 function sorted(){
@@ -439,13 +447,15 @@ function initMap(){
 }
 
 /* 주소만 있고 좌표가 없는 일정은 네이버 주소 검색으로 위치를 채움 (공용 일정에도 같이 적용 → 노란 안내 안 뜸) */
+let geoErr = '';
 function geocodeOne(addr){
   return new Promise(res => {
-    if(!naver.maps.Service) return res(null);
+    if(!naver.maps.Service){ geoErr = '주소 검색 모듈을 불러오지 못했습니다'; return res(null); }
     const road = (addr.replace(/\s+/g,' ').match(/^.*?\S+(로|길) \d+(-\d+)?/) || [])[0];
     const tries = [addr, road].filter((q, i, a) => q && a.indexOf(q) === i);
     const next = () => { const q = tries.shift(); if(!q) return res(null);
       naver.maps.Service.geocode({ query:q }, (st, r) => { const a = st === naver.maps.Service.Status.OK && r.v2.addresses && r.v2.addresses[0];
+        if(st !== naver.maps.Service.Status.OK) geoErr = '네이버 주소 검색 오류(' + st + ')';
         a ? res({ lat:+a.y, lng:+a.x }) : next(); }); };
     next();
   });
@@ -459,6 +469,8 @@ async function geocodePending(){
     s.lat = c.lat; s.lng = c.lng; n++;
     const sh = shared.find(x => x.id === s.id && x.address === s.address && !hasPos(x)); if(sh){ sh.lat = c.lat; sh.lng = c.lng; }
   }
+  const miss = todo.length - n;
+  if(miss) setTimeout(() => toast(`주소로 ${miss}곳의 위치를 찾지 못했습니다. ${geoErr || '주소를 확인해 주세요'}`, 8000), n ? 2600 : 0);
   if(!n) return;
   sharedSig = sig(shared);
   if(!wasClean) save();
