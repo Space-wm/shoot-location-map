@@ -59,6 +59,13 @@
   .hint code{background:#f0f0ec;padding:1px 4px;border-radius:4px}
   .banner{margin:10px 12px 0;padding:9px 11px;border-radius:10px;background:#fff6e5;border:1px solid #f3d9a4;font-size:12.5px;line-height:1.5}
   .banner .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.banner button{font-size:12px;padding:4px 8px}
+  .poi{display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
+  .poi span{width:28px;height:28px;border-radius:50%;background:#fff;border:2px solid var(--c);display:grid;place-items:center;font-size:15px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+  .poi em{font-style:normal;font-size:11px;font-weight:600;background:rgba(255,255,255,.92);padding:1px 5px;border-radius:5px;color:#222;max-width:110px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+  .poiCard{position:relative;background:#fff;border-radius:12px;padding:10px 12px;min-width:200px;max-width:260px;box-shadow:0 4px 16px rgba(0,0,0,.2);font-size:12.5px;line-height:1.45}
+  .poiCard b{display:block;font-size:14px;margin:1px 18px 2px 0}.poiCard .pc{font-size:11.5px;font-weight:700}.poiCard .pd{color:var(--mute)}
+  .poiCard .pl{display:flex;gap:10px;margin-top:6px}.poiCard a{color:var(--accent2);font-weight:600;text-decoration:none}
+  .poiCard .x{position:absolute;right:6px;top:6px;border:0;background:none;padding:2px 4px;color:var(--mute)}
   .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;z-index:999;opacity:0;transition:opacity .2s;pointer-events:none}
   .toast.show{opacity:1}
 
@@ -204,11 +211,21 @@ async function loadNaver(){
   let cfg = null; try{ cfg = await fetchJson('config.json'); }catch(e){}
   const k = (cfg && cfg.naverClientId ? { key: cfg.naverClientId, legacy: !!cfg.legacy } : null) ||
     JSON.parse(localStorage.getItem(KEYSTORE) || 'null') || (new URLSearchParams(location.search).get('key') ? {key:new URLSearchParams(location.search).get('key')} : null);
+  if(cfg && cfg.kakaoJsKey) loadKakao(cfg.kakaoJsKey);
   if(!k){ $('#dlgKey').showModal(); return; }
   window.navermap_authFailure = () => { toast('API 인증 실패: Client ID 또는 Web 서비스 URL 등록을 확인하세요'); $('#dlgKey').showModal(); };
   const sc = document.createElement('script');
   sc.src = `https://oapi.map.naver.com/openapi/v3/maps.js?${k.legacy?'ncpClientId':'ncpKeyId'}=${encodeURIComponent(k.key)}&submodules=panorama,geocoder`;
   sc.onload = initMap; sc.onerror = () => toast('지도 스크립트를 불러오지 못했습니다');
+  document.head.appendChild(sc);
+}
+
+let kakaoReady = false;
+function loadKakao(key){
+  const sc = document.createElement('script');
+  sc.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(key)}&libraries=services&autoload=false`;
+  sc.onload = () => kakao.maps.load(() => { kakaoReady = true; });
+  sc.onerror = () => console.warn('카카오 SDK를 불러오지 못했습니다');
   document.head.appendChild(sc);
 }
 
@@ -281,18 +298,82 @@ function naverSearchUrl(q, lat, lng){
   const x = lng * 20037508.34 / 180, y = Math.log(Math.tan((90 + lat) * Math.PI / 360)) / (Math.PI / 180) * 20037508.34 / 180;
   return `https://map.naver.com/p/search/${encodeURIComponent(q)}?c=${x.toFixed(2)},${y.toFixed(2)},17,0,0,0,dh`;
 }
+/* ---------- 근처 장소 아이콘 (카카오 장소 검색 → 네이버 지도 위 표시) ---------- */
+const CATS = [
+  { q:'음식점', icon:'🍽', color:'#e8590c', code:'FD6' },
+  { q:'카페',   icon:'☕', color:'#8d5524', code:'CE7' },
+  { q:'편의점', icon:'🏪', color:'#1971c2', code:'CS2' },
+  { q:'주차장', icon:'🅿️', color:'#2b8a3e', code:'PK6' },
+  { q:'화장실', icon:'🚻', color:'#6741d9', kw:'화장실' }
+];
+let near = { key:'', radius:500, layers:{} }, nearCircle = null, nearInfo = null;
+function clearNearby(){
+  Object.values(near.layers).forEach(l => l.markers.forEach(m => m.setMap(null)));
+  near.layers = {}; if(nearCircle){ nearCircle.setMap(null); nearCircle = null; } if(nearInfo) nearInfo.close();
+}
+function searchPlaces(cat, lat, lng, radius){
+  return new Promise(res => {
+    const ps = new kakao.maps.services.Places();
+    const opt = { x: lng, y: lat, radius, sort: kakao.maps.services.SortBy.DISTANCE };
+    const out = []; let page = 1;
+    const cb = (data, status, pg) => {
+      if(status === kakao.maps.services.Status.OK) out.push(...data);
+      if(status === kakao.maps.services.Status.OK && pg && pg.hasNextPage && page < 3){ page++; pg.nextPage(); } else res(out);
+    };
+    cat.code ? ps.categorySearch(cat.code, cb, opt) : ps.keywordSearch(cat.kw, cb, opt);
+  });
+}
+async function toggleNearby(cat, s, btn){
+  if(near.layers[cat.q]){ near.layers[cat.q].markers.forEach(m => m.setMap(null)); delete near.layers[cat.q]; if(nearInfo) nearInfo.close(); syncNearBtns(); return; }
+  btn.disabled = true; btn.textContent = `${cat.icon} 찾는 중…`;
+  let list = await searchPlaces(cat, s.lat, s.lng, near.radius), r = near.radius;
+  if(list.length < 3 && r < 1000){ r = 1000; list = await searchPlaces(cat, s.lat, s.lng, r); }
+  btn.disabled = false;
+  if(`${s.lat},${s.lng}` !== near.key) return;
+  if(!nearCircle) nearCircle = new naver.maps.Circle({ map, center:new naver.maps.LatLng(s.lat, s.lng), radius:r, strokeColor:'#03c75a', strokeOpacity:.5, strokeWeight:1, fillColor:'#03c75a', fillOpacity:.05, clickable:false });
+  else if(nearCircle.getRadius() < r) nearCircle.setRadius(r);
+  const markers = list.map(pl => {
+    const m = new naver.maps.Marker({ map, position:new naver.maps.LatLng(+pl.y, +pl.x), zIndex:300, title:pl.place_name,
+      icon:{ content:`<div class="poi" style="--c:${cat.color}"><span>${cat.icon}</span><em>${esc(pl.place_name)}</em></div>`, anchor:new naver.maps.Point(14,14) } });
+    naver.maps.Event.addListener(m, 'click', () => openPoi(pl, cat, m));
+    return m;
+  });
+  near.layers[cat.q] = { markers, count:list.length, r };
+  syncNearBtns();
+  toast(list.length ? `${cat.q} ${list.length}곳 (반경 ${r>=1000?'1km':r+'m'}) — 아이콘을 누르면 정보가 보입니다` : `반경 1km 안에 ${cat.q} 결과가 없습니다`);
+}
+function openPoi(pl, cat, m){
+  if(!nearInfo) nearInfo = new naver.maps.InfoWindow({ borderWidth:0, backgroundColor:'transparent', disableAnchor:true, pixelOffset:new naver.maps.Point(0,-8) });
+  nearInfo.setContent(`<div class="poiCard"><button class="x" onclick="nearInfo.close()">✕</button>
+    <div class="pc" style="color:${cat.color}">${cat.icon} ${esc((pl.category_name||cat.q).split(' > ').pop())}</div>
+    <b>${esc(pl.place_name)}</b><div class="pd">걸어서 약 ${Math.max(1, Math.round((+pl.distance||0)/67))}분 · ${esc(pl.distance)}m</div>
+    <div class="pd">${esc(pl.road_address_name || pl.address_name)}</div>${pl.phone?`<div class="pd">☎ ${esc(pl.phone)}</div>`:''}
+    <div class="pl"><a href="${esc(naverSearchUrl(pl.place_name, +pl.y, +pl.x))}" target="_blank" rel="noopener">네이버에서 보기</a>
+    <a href="${esc(pl.place_url)}" target="_blank" rel="noopener">카카오에서 보기</a></div></div>`);
+  nearInfo.open(map, m);
+}
+function syncNearBtns(){
+  document.querySelectorAll('#hud [data-q]').forEach(b => { const c = CATS.find(x => x.q === b.dataset.q), l = near.layers[c.q];
+    b.classList.toggle('on', !!l); b.textContent = `${c.icon} ${c.q}${l ? ` ${l.count}` : ''}`; });
+}
+
 function showHud(s, saved){
   const h = $('#hud'); h.style.display = 'block';
-  const cats = ['음식점','카페','편의점','주차장','화장실'];
-  const near = (s.nearby||'').split('\n').filter(Boolean);
+  if(`${s.lat},${s.lng}` !== near.key){ clearNearby(); near.key = `${s.lat},${s.lng}`; }
+  const memo = (s.nearby||'').split('\n').filter(Boolean);
   h.innerHTML = `<b>${saved?`${s._n||''}. ${esc(s.time)} · `:''}${esc(s.title)}</b>
     ${s.scene?`<div>${esc(s.scene)}</div>`:''}${s.notes?`<div style="color:var(--mute)">${esc(s.notes)}</div>`:''}
-    ${near.length?`<div style="margin-top:4px">🍽 ${near.map(esc).join('<br>🍽 ')}</div>`:''}
-    <div class="row">근처 찾기: ${cats.map(c=>`<button data-q="${c}">${c}</button>`).join('')}</div>
+    ${memo.length?`<div style="margin-top:4px">🍽 ${memo.map(esc).join('<br>🍽 ')}</div>`:''}
+    <div class="row">근처: ${CATS.map(c=>`<button data-q="${c.q}">${c.icon} ${c.q}</button>`).join('')}</div>
     <div class="row">${saved?'<button id="hudPov">📸 지금 로드뷰 앵글 저장</button><button id="hudEdit">편집</button>':'<button id="hudAdd" class="primary">이 위치를 장소로 추가</button>'}
       <button id="hudOpen">네이버 지도에서 열기</button></div>`;
   const q0 = s.address || s.title;
-  h.querySelectorAll('[data-q]').forEach(b => b.onclick = () => window.open(naverSearchUrl(`${saved?q0+' ':''}${b.dataset.q}`, s.lat, s.lng), '_blank'));
+  h.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
+    const c = CATS.find(x => x.q === b.dataset.q);
+    if(kakaoReady && map) toggleNearby(c, s, b);
+    else window.open(naverSearchUrl(`${saved?q0+' ':''}${c.q}`, s.lat, s.lng), '_blank');
+  });
+  syncNearBtns();
   $('#hudOpen').onclick = () => window.open(naverSearchUrl(q0 || `${s.lat},${s.lng}`, s.lat, s.lng), '_blank');
   if(saved){
     $('#hudEdit').onclick = () => openEdit(s);
