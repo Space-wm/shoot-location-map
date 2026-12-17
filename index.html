@@ -78,6 +78,11 @@
   .rhead{padding:8px 11px;background:#fff6e5;font-size:12px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:6px}
   .rhead button{font-size:11.5px;padding:2px 7px}
   .nopos{font-size:12px;color:var(--warn);font-weight:600;margin-top:2px}
+  .leg{transform:translate(-50%,-50%);background:var(--c);color:#fff;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:10px;border:2px solid #fff;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+  .comet{position:relative;width:18px;height:18px;border-radius:50%;background:#fff;border:4px solid var(--c);box-shadow:0 0 0 4px rgba(255,255,255,.6),0 0 14px 4px var(--c)}
+  .comet::after{content:'';position:absolute;inset:-10px;border-radius:50%;border:2px solid var(--c);animation:ping 1.2s ease-out infinite}
+  @keyframes ping{from{transform:scale(.4);opacity:.9}to{transform:scale(1.4);opacity:0}}
+  @media (prefers-reduced-motion: reduce){.comet::after{animation:none}}
   .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;z-index:999;opacity:0;transition:opacity .2s;pointer-events:none}
   .toast.show{opacity:1}
 
@@ -275,6 +280,10 @@ function initMap(){
   streetCtl.setMap(map);
   const streetEl = streetCtl.getElement(); const streetBtn = streetEl.querySelector ? (streetEl.querySelector('button') || streetEl) : streetEl[0];
   streetBtn.addEventListener('click', () => { const on = !streetLayer.getMap(); streetLayer.setMap(on ? map : null); streetBtn.classList.toggle('on', on); });
+  const animCtl = new naver.maps.CustomControl(`<button class="streetBtn${routeAnimOn ? ' on' : ''}" title="이동 경로 애니메이션 켜기/끄기">✨ 동선 애니메이션</button>`, { position: naver.maps.Position.TOP_RIGHT });
+  animCtl.setMap(map);
+  const animEl = animCtl.getElement(); const animBtn = animEl.querySelector ? (animEl.querySelector('button') || animEl) : animEl[0];
+  animBtn.addEventListener('click', () => { routeAnimOn = !routeAnimOn; animBtn.classList.toggle('on', routeAnimOn); startRouteAnim(); });
   streetLayer = new naver.maps.StreetLayer();
   naver.maps.Event.addListener(map, 'click', e => onMapClick(e.coord));
   drawMarkers();
@@ -313,9 +322,55 @@ function drawMarkers(){
     naver.maps.Event.addListener(m, 'click', () => select(s.id, false));
     markers[s.id] = m;
   });
-  if(window._route) _route.setMap(null);
-  const path = sorted().filter(hasPos).map(s => new naver.maps.LatLng(s.lat, s.lng));
-  window._route = new naver.maps.Polyline({ map, path, strokeColor:'#1d1d1b', strokeOpacity:.35, strokeWeight:3, strokeStyle:'shortdash' });
+  drawRoute();
+}
+
+/* ---------- 이동 경로: 촬영일별 색 + 방향 화살표 + 구간 라벨 + 애니메이션 ---------- */
+const DAY_COLORS = ['#ff4d2e', '#2f6df6', '#c2255c', '#0ca678', '#f08c00', '#7048e8'];
+let routeObjs = [], routeLegs = [], routeAnimOn = !matchMedia('(prefers-reduced-motion: reduce)').matches, routeRaf = null, comets = [];
+function drawRoute(){
+  routeObjs.forEach(o => o.setMap(null)); routeObjs = []; routeLegs = [];
+  const days = []; sorted().forEach(s => { let d = days.find(x => x.day === (s.day||'')); if(!d) days.push(d = { day:s.day||'', stops:[] }); if(hasPos(s)) d.stops.push(s); });
+  days.forEach((d, di) => {
+    const color = DAY_COLORS[di % DAY_COLORS.length];
+    for(let i = 1; i < d.stops.length; i++){
+      const a = d.stops[i-1], b = d.stops[i];
+      const path = [new naver.maps.LatLng(a.lat, a.lng), new naver.maps.LatLng(b.lat, b.lng)];
+      // 흰 테두리 + 굵은 색 선 + 끝 화살표
+      routeObjs.push(new naver.maps.Polyline({ map, path, strokeColor:'#fff', strokeOpacity:.95, strokeWeight:10, strokeLineCap:'round', zIndex:40, clickable:false }));
+      routeObjs.push(new naver.maps.Polyline({ map, path, strokeColor:color, strokeOpacity:.95, strokeWeight:5, strokeLineCap:'round', zIndex:41, clickable:false,
+        endIcon: naver.maps.PointingIcon.BLOCK_ARROW, endIconSize: 18 }));
+      const km = distKm(a, b), free = startMin(b.time) - endMin(a.time);
+      routeObjs.push(new naver.maps.Marker({ map, position:new naver.maps.LatLng((a.lat+b.lat)/2, (a.lng+b.lng)/2), clickable:false, zIndex:45,
+        icon:{ content:`<div class="leg" style="--c:${color}">${km < 1 ? Math.round(km*1000)+'m' : km.toFixed(1)+'km'}${free>=0 && free<9000 ? ` · ${free}분` : ''}</div>`, anchor:new naver.maps.Point(0,0) } }));
+      routeLegs.push({ a, b, color, km, di });
+    }
+  });
+  startRouteAnim();
+}
+function startRouteAnim(){
+  cancelAnimationFrame(routeRaf); comets.forEach(c => c.m.setMap(null)); comets = [];
+  if(!routeAnimOn || !routeLegs.length) return;
+  // 촬영일마다 빛나는 점 하나가 경로를 따라 처음부터 끝까지 반복 이동
+  const byDay = {}; routeLegs.forEach(l => (byDay[l.di] = byDay[l.di] || []).push(l));
+  Object.values(byDay).forEach(legs => {
+    const durs = legs.map(l => Math.min(4000, Math.max(1200, 900 + l.km * 700)));
+    const total = durs.reduce((x,y) => x+y, 0) + 900;
+    const m = new naver.maps.Marker({ map, position:new naver.maps.LatLng(legs[0].a.lat, legs[0].a.lng), clickable:false, zIndex:60,
+      icon:{ content:`<div class="comet" style="--c:${legs[0].color}"></div>`, anchor:new naver.maps.Point(9,9) } });
+    comets.push({ m, legs, durs, total, t0: performance.now() });
+  });
+  const tick = now => {
+    comets.forEach(c => {
+      let t = (now - c.t0) % c.total, i = 0;
+      while(i < c.durs.length && t > c.durs[i]){ t -= c.durs[i]; i++; }
+      if(i >= c.durs.length){ i = c.durs.length - 1; t = c.durs[i]; }
+      const l = c.legs[i], k = t / c.durs[i], e = k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2;
+      c.m.setPosition(new naver.maps.LatLng(l.a.lat + (l.b.lat - l.a.lat) * e, l.a.lng + (l.b.lng - l.a.lng) * e));
+    });
+    routeRaf = requestAnimationFrame(tick);
+  };
+  routeRaf = requestAnimationFrame(tick);
 }
 
 function select(id, pan){
