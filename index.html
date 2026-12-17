@@ -539,11 +539,31 @@ function select(id, pan){
   if(!hasPos(s)){ startAssign(s); return; }
   assignFor = null;
   const pos = new naver.maps.LatLng(s.lat, s.lng);
-  if(pan) map.panTo(pos);
   if(tempMarker){ tempMarker.setMap(null); tempMarker = null; }
   ensurePano(pos, s.pov);
   showHud(s, true);
-  $('#scroll').scrollTop = 0; if(isMobile() && sheetState === 'peek') setSheet('half');
+  $('#scroll').scrollTop = 0;
+  if(pan) focusOn(pos); else if(isMobile() && sheetState === 'peek') setSheet('half');
+}
+
+/* 장소로 이동: 시트·패널·로드뷰 창에 가리지 않는 '보이는 지도 영역'의 가운데에 오도록 */
+function focusOn(pos, minZoom = 16){
+  if(!map) return;
+  const panoOpenM = isMobile() && $('#panoWin').classList.contains('open');
+  if(panoOpenM) setSheet('peek'); else if(isMobile() && sheetState === 'full') setSheet('half');
+  if(map.getZoom() < minZoom) map.setZoom(minZoom);
+  const W = innerWidth, H = innerHeight; let top = 0, bottom = 0, left = 0;
+  if(isMobile()){
+    bottom = sheetHeights()[sheetState];
+    if($('#panoWin').classList.contains('open')) top = $('#panoWin').getBoundingClientRect().bottom;
+  } else left = $('#panel').getBoundingClientRect().right;
+  const dx = Math.round(W/2 - (left + W)/2), dy = Math.round(H/2 - (top + H - bottom)/2);
+  // 지도 픽셀 좌표로 중심을 직접 계산 (지원하지 않으면 panBy로 대체)
+  const proj = map.getProjection && map.getProjection();
+  if(proj && proj.fromCoordToOffset && proj.fromOffsetToCoord){
+    const o = proj.fromCoordToOffset(pos);
+    map.setCenter(proj.fromOffsetToCoord(new naver.maps.Point(o.x + dx, o.y + dy)));
+  } else { map.setCenter(pos); if(dx || dy) map.panBy(new naver.maps.Point(dx, dy)); }
 }
 
 /* ---------- 근처 검색 (네이버 지도 새 창) ---------- */
@@ -757,7 +777,7 @@ async function runSearch(q, force){
 function pickResult(r){
   $('#results').hidden = true;
   const pos = new naver.maps.LatLng(r.lat, r.lng);
-  map.setCenter(pos); map.setZoom(17);
+  $('#search').blur();
   if(assignFor){
     const s = assignFor; assignFor = null;
     s.lat = r.lat; s.lng = r.lng; if(!s.address) s.address = r.address || r.name;
@@ -766,6 +786,7 @@ function pickResult(r){
     return;
   }
   onMapClick(pos, r.category === '주소' ? { title:'', address:r.name } : { title:r.name, address:r.address, category:r.category });
+  focusOn(pos, 17);
 }
 $('#search').addEventListener('input', e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch(e.target.value), 450); });
 $('#search').addEventListener('keydown', e => {
