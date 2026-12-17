@@ -23,8 +23,11 @@
   .tools button{font-size:12.5px;padding:5px 9px}
   .list{overflow:auto;flex:1;padding:6px 0 20px}
   .day{font-size:12px;font-weight:700;color:var(--mute);padding:12px 16px 4px;letter-spacing:.02em}
-  .stop{display:grid;grid-template-columns:30px 1fr;gap:10px;padding:10px 16px;border-left:3px solid transparent;cursor:pointer}
+  .stop{display:grid;grid-template-columns:30px 1fr auto;gap:10px;padding:10px 16px;border-left:3px solid transparent;cursor:pointer}
   .stop:hover{background:#fafaf7}
+  .acts{display:flex;flex-direction:column;gap:4px;align-self:start}
+  .acts button{font-size:12px;padding:3px 7px;border-radius:6px;background:#fff;white-space:nowrap}
+  .acts button:hover{background:#f0f0ec}.acts .del{color:var(--warn)}.acts .del:hover{background:#fff0eb;border-color:#f5c2b0}
   .stop.sel{background:#eefaf3;border-left-color:var(--accent)}
   .num{width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
   .stop.sel .num{background:var(--accent)}
@@ -214,11 +217,14 @@ function renderList(){
       <div class="num">${i+1}</div>
       <div><div class="t">${esc(s.time)}</div><div class="n">${esc(s.title)}</div>
       <div class="s">${esc(s.scene)}${s.scene&&s.address?' · ':''}${esc(s.address)}</div>
-      ${hasPos(s)?'':'<div class="nopos">📍 위치 지정 필요 — 눌러서 검색</div>'}</div></div>`;
+      ${hasPos(s)?'':'<div class="nopos">📍 위치 지정 필요 — 눌러서 검색</div>'}</div>
+      <div class="acts"><button class="edit" title="편집">✏️ 편집</button><button class="del" title="삭제">🗑 삭제</button></div></div>`;
   });
   el.innerHTML = html || '<p class="hint" style="padding:16px">“+ 장소 추가”를 누른 뒤 지도를 클릭해 촬영 장소를 넣으세요.</p>';
   el.querySelectorAll('.stop').forEach(d => d.onclick = () => select(d.dataset.id, true));
   el.querySelectorAll('.stop').forEach(d => d.ondblclick = () => openEdit(stops.find(s=>s.id===d.dataset.id)));
+  el.querySelectorAll('.stop .edit').forEach(b => b.onclick = e => { e.stopPropagation(); openEdit(stops.find(s => s.id === b.closest('.stop').dataset.id)); });
+  el.querySelectorAll('.stop .del').forEach(b => b.onclick = e => { e.stopPropagation(); deleteStop(stops.find(s => s.id === b.closest('.stop').dataset.id)); });
 }
 
 /* ---------- 지도 / 로드뷰 ---------- */
@@ -444,11 +450,15 @@ $('#formStop').addEventListener('submit', e => {
   if(editing) Object.assign(editing, d); else { d.id = 's' + Date.now().toString(36); stops.push(d); editing = d; }
   save(); renderList(); drawMarkers(); select(editing.id, true);
 });
-$('#btnDelete').onclick = () => {
-  if(!editing || !confirm(`“${editing.title}”을(를) 삭제할까요?`)) return;
-  stops = stops.filter(s => s !== editing); save(); selId = null; $('#hud').style.display='none';
-  $('#dlgStop').close(); renderList(); drawMarkers();
-};
+function deleteStop(t){
+  if(!t || !confirm(`“${t.title}” 일정을 삭제할까요?`)) return false;
+  stops = stops.filter(s => s !== t); save();
+  if(selId === t.id){ selId = null; $('#hud').style.display = 'none'; clearNearby(); near.key = ''; }
+  if(assignFor === t){ assignFor = null; $('#results').hidden = true; }
+  renderList(); drawMarkers(); toast(`“${t.title}”을(를) 삭제했습니다`);
+  return true;
+}
+$('#btnDelete').onclick = () => { if(deleteStop(editing)) $('#dlgStop').close(); };
 
 /* ---------- 상단 버튼 ---------- */
 $('#btnAdd').onclick = () => { addMode = !addMode; $('#btnAdd').classList.toggle('on', addMode); if(addMode) toast('지도에서 촬영 장소를 클릭하세요'); };
