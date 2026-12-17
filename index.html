@@ -112,6 +112,10 @@ label{font-size:13px;color:var(--mute);display:block;margin:10px 0 4px}
 .acts button:hover{color:var(--ink);background:var(--chip)}
 .acts .del:hover{color:var(--warn)}
 .gap{position:relative;font-size:12.5px;color:var(--mute);padding:2px 16px 2px 64px;margin:0 6px}
+.gap .car{display:inline-flex;align-items:center;gap:4px;font-weight:700;color:var(--ink)}
+.gap .car svg{width:15px;height:15px}
+.gap .tight{color:var(--warn);font-weight:700}
+.gap a{color:var(--g1);font-weight:600;text-decoration:none;margin-left:6px}
 .gap::before{content:'';position:absolute;left:34px;top:0;bottom:0;width:3px;background:color-mix(in srgb,var(--c) 45%,transparent)}
 .empty-list{padding:24px 18px;color:var(--mute);font-size:14px;line-height:1.6}
 
@@ -120,7 +124,12 @@ label{font-size:13px;color:var(--mute);display:block;margin:10px 0 4px}
 .panoWin.open{display:block}
 .panoWin .inner{position:relative;width:100%;height:100%;border-radius:19px;overflow:hidden;background:#000}
 #pano{width:100%;height:100%}
-.cap{position:absolute;z-index:40;left:10px;top:10px;right:60px;display:flex}
+.cap{position:absolute;z-index:40;left:10px;top:10px;right:110px;display:flex}
+.panoWin .big{position:absolute;z-index:41;right:58px;top:10px;width:40px;min-height:40px;padding:0;border-radius:50%}
+/* 로드뷰 크게 보기: 화면 전체를 덮는다 (PC·모바일 공통) */
+.panoWin.isBig{display:block!important;position:fixed;z-index:60;inset:0;width:auto;height:auto;left:0;right:0;top:0;bottom:0;border-radius:0;padding:0;
+  padding-top:var(--safe-t);padding-bottom:env(safe-area-inset-bottom,0px)}
+.panoWin.isBig .inner{border-radius:0}
 .cap span{display:inline-flex;gap:6px;align-items:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:7px 13px;border-radius:999px;font-size:13.5px;font-weight:600}
 .cap svg.i{color:var(--g1);width:16px;height:16px}
 .panoWin .x{position:absolute;z-index:41;right:10px;top:10px;width:40px;min-height:40px;padding:0;border-radius:50%}
@@ -186,6 +195,7 @@ dialog::backdrop{background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(6px);ba
     <div id="pano"></div>
     <div class="empty" id="panoEmpty">로드뷰<br><small>지도를 누르거나 타임테이블의 장소를 고르면 여기에 열립니다</small></div>
     <div class="cap"><span class="glass" id="panoCap" hidden></span></div>
+    <button class="big glass" id="panoBig" data-ic="expand" aria-label="로드뷰 크게 보기" title="크게 보기"></button>
     <button class="x glass" id="panoClose" data-ic="x" aria-label="로드뷰 닫기" title="로드뷰 닫기"></button>
   </div>
 </div>
@@ -272,6 +282,9 @@ dialog::backdrop{background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(6px);ba
 <script>
 /* ---------- 아이콘 (선 아이콘, currentColor) ---------- */
 const ICON = {
+  expand:'<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
+  shrink:'<path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/>',
+  car:'<path d="M5 16V11l2-5h10l2 5v5"/><path d="M3 16h18v3H3z"/><circle cx="7.5" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   share:'<path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 12v7h14v-7"/>',
   download:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
@@ -358,6 +371,17 @@ function dayGroups(){
   return days;
 }
 const dayColor = s => (dayGroups().find(d => d.day === (s.day||'')) || {}).color || DAY_COLORS[0];
+// 차량 이동 시간 추정: 실제 도로는 직선보다 약 1.35배 길고, 서울 시내 평균 속도를 거리별로 잡은 뒤
+// 출발·주차 5분을 더한다. 교통 상황은 반영하지 않으므로 실제 시간은 '길찾기'로 확인한다.
+function drive(a, b){
+  const road = distKm(a, b) * 1.35, kmh = road < 3 ? 18 : road < 10 ? 24 : 35;
+  return { km: road, min: Math.round(road / kmh * 60 + 5) };
+}
+function routeUrl(a, b){
+  const n = x => encodeURIComponent(x.title || x.address || '경유지');
+  if(isMobile()) return `nmap://route/car?slat=${a.lat}&slng=${a.lng}&sname=${n(a)}&dlat=${b.lat}&dlng=${b.lng}&dname=${n(b)}&appname=${encodeURIComponent(location.origin)}`;
+  return `https://map.kakao.com/link/by/car/${n(a)},${a.lat},${a.lng}/${n(b)},${b.lat},${b.lng}`;
+}
 const fmtKm = km => km < 1 ? Math.round(km*1000) + 'm' : km.toFixed(1) + 'km';
 function renderList(){
   const el = $('#list'), days = dayGroups(); let html = '', n = 0, totalKm = 0;
@@ -366,7 +390,8 @@ function renderList(){
     html += `<div class="day" style="--c:${d.color}"><i></i>${esc(d.day || '날짜 미지정')}<small>${d.stops.length}곳${d.km ? ' · ' + fmtKm(d.km) : ''}</small></div>`;
     d.stops.forEach((s,i) => {
       if(i > 0 && hasPos(d.stops[i-1]) && hasPos(s)){ const p = d.stops[i-1], free = startMin(s.time) - endMin(p.time);
-        html += `<div class="gap" style="--c:${d.color}">${fmtKm(distKm(p,s))}${free<9000&&free>=0?` · 이동/휴식 ${free}분`:''}</div>`; }
+        const dv = drive(p, s), ok = !(free < 9000 && free >= 0) || dv.min <= free;
+        html += `<div class="gap" style="--c:${d.color}"><span class="car">${ic('car')}차량 약 ${dv.min}분</span> · ${fmtKm(dv.km)}${free<9000&&free>=0?` · <span class="${ok?'':'tight'}">${ok ? '여유 ' + (free - dv.min) + '분' : '시간 부족 ' + (dv.min - free) + '분'}</span>`:''}<a href="${routeUrl(p, s)}" target="_blank" rel="noopener">길찾기 ›</a></div>`; }
       s._n = ++n;
       html += `<div class="stop${s.id===selId?' sel':''}${i===0?' first':''}${i===d.stops.length-1?' last':''}" style="--c:${d.color}" data-id="${esc(s.id)}" tabindex="0">
         <div class="num">${n}</div>
@@ -488,7 +513,16 @@ function openPano(){
   const w = $('#panoWin'); if(isMobile()){ w.classList.add('open'); setSheet('peek'); } else w.classList.remove('min');
   if(lastPano){ pano = null; $('#pano').innerHTML = ''; ensurePano(lastPano.pos, lastPano.pov); }
 }
-function closePano(){ const w = $('#panoWin'); if(isMobile()) w.classList.remove('open'); else w.classList.add('min'); }
+function panoResize(){ if(!pano) return; const el = $('#pano');
+  requestAnimationFrame(() => { try{ pano.setSize ? pano.setSize(new naver.maps.Size(el.clientWidth, el.clientHeight)) : window.dispatchEvent(new Event('resize')); }catch(e){} }); }
+function setPanoBig(on){
+  const w = $('#panoWin'), b = $('#panoBig'); w.classList.toggle('isBig', on);
+  b.innerHTML = ic(on ? 'shrink' : 'expand'); b.title = b.ariaLabel = on ? '작게 보기' : '로드뷰 크게 보기';
+  panoResize();
+}
+$('#panoBig').onclick = () => { const on = !$('#panoWin').classList.contains('isBig'); if(on && !panoVisible()) openPano(); setPanoBig(on); };
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('#panoWin').classList.contains('isBig')) setPanoBig(false); });
+function closePano(){ setPanoBig(false); const w = $('#panoWin'); if(isMobile()) w.classList.remove('open'); else w.classList.add('min'); }
 $('#panoOpen').onclick = openPano;
 $('#panoClose').onclick = closePano;
 function ensurePano(pos, pov){
@@ -545,7 +579,7 @@ function drawRoute(){
         endIcon: naver.maps.PointingIcon.BLOCK_ARROW, endIconSize: 18 }));
       const km = distKm(a, b), free = startMin(b.time) - endMin(a.time);
       routeObjs.push(new naver.maps.Marker({ map, position:new naver.maps.LatLng((a.lat+b.lat)/2, (a.lng+b.lng)/2), clickable:false, zIndex:45,
-        icon:{ content:`<div class="leg" style="--c:${color}">${fmtKm(km)}${free>=0 && free<9000 ? ` · ${free}분` : ''}</div>`, anchor:new naver.maps.Point(0,0) } }));
+        icon:{ content:`<div class="leg" style="--c:${color}">차량 약 ${drive(a, b).min}분</div>`, anchor:new naver.maps.Point(0,0) } }));
       routeLegs.push({ a, b, color, km, di });
     }
   });
