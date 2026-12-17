@@ -235,13 +235,28 @@ async function loadNaver(){
   document.head.appendChild(sc);
 }
 
-let kakaoReady = false;
+let kakaoReady = false, kakaoState = 'none';
 function loadKakao(key){
+  kakaoState = 'loading';
   const sc = document.createElement('script');
   sc.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(key)}&libraries=services&autoload=false`;
-  sc.onload = () => kakao.maps.load(() => { kakaoReady = true; });
-  sc.onerror = () => console.warn('카카오 SDK를 불러오지 못했습니다');
+  sc.onload = () => {
+    if(!window.kakao || !kakao.maps || !kakao.maps.load){ kakaoState = 'sdk-error'; return; }
+    kakao.maps.load(() => { kakaoReady = true; kakaoState = 'ok'; });
+    setTimeout(() => { if(!kakaoReady) kakaoState = 'init-timeout'; }, 8000);
+  };
+  sc.onerror = () => { kakaoState = 'sdk-error'; };
   document.head.appendChild(sc);
+}
+function kakaoHelp(){
+  const m = {
+    none: 'config.json에 카카오 JavaScript 키가 없습니다.',
+    loading: '카카오 검색을 준비하는 중입니다. 잠시 뒤 다시 검색해 보세요.',
+    'sdk-error': '카카오가 키를 거부했습니다. ① 카카오맵 사용 설정 ON ② JavaScript 키(REST 키 아님)인지 ③ Web 사이트 도메인에 <b>' + esc(location.origin) + '</b> 등록 여부를 확인하세요.',
+    'init-timeout': '카카오 SDK가 초기화되지 않았습니다. 카카오맵 사용 설정과 도메인 등록을 확인하세요.',
+    'search-error': '카카오 장소 검색이 거부되었습니다. 카카오맵 사용 설정(ON)을 확인하세요.'
+  };
+  return m[kakaoState] || '';
 }
 
 function initMap(){
@@ -463,8 +478,8 @@ function kakaoKeyword(q){
   return new Promise(res => {
     if(!kakaoReady) return res([]);
     const c = map ? map.getCenter() : null;
-    new kakao.maps.services.Places().keywordSearch(q, (data, st) => res(st === kakao.maps.services.Status.OK ? data.map(d => ({
-      name:d.place_name, address:d.road_address_name || d.address_name, category:(d.category_name||'').split(' > ').pop(), lat:+d.y, lng:+d.x, phone:d.phone })) : []),
+    new kakao.maps.services.Places().keywordSearch(q, (data, st) => { if(st === kakao.maps.services.Status.ERROR) kakaoState = 'search-error'; res(st === kakao.maps.services.Status.OK ? data.map(d => ({
+      name:d.place_name, address:d.road_address_name || d.address_name, category:(d.category_name||'').split(' > ').pop(), lat:+d.y, lng:+d.x, phone:d.phone })) : []); },
       c ? { location:new kakao.maps.LatLng(c.lat(), c.lng()) } : {});
   });
 }
@@ -484,7 +499,7 @@ async function runSearch(q, force){
   if(q !== $('#search').value.trim() && !force) return;
   lastResults = [...places, ...addrs].slice(0, 15);
   const head = assignFor ? `<div class="rhead">📍 “${esc(assignFor.title)}” 위치로 지정할 결과를 고르세요 <button id="rCancel">취소</button></div>` : '';
-  const tip = kakaoReady ? '' : '<div class="rmsg">지금은 <b>주소</b>만 검색됩니다. 가게·건물 이름으로 찾으려면 config.json에 카카오 JavaScript 키를 넣어 주세요.</div>';
+  const tip = (kakaoReady && kakaoState === 'ok') ? '' : `<div class="rmsg">지금은 <b>주소</b>만 검색됩니다.<br>원인: ${kakaoHelp()}</div>`;
   box.innerHTML = head + (lastResults.length ? lastResults.map((r,i) => `<div class="ritem" data-i="${i}">
       <b>${esc(r.name)}</b><span>${esc(r.category)}</span><div>${esc(r.address)}</div></div>`).join('') : '<div class="rmsg">검색 결과가 없습니다</div>') + tip;
   box.querySelectorAll('.ritem').forEach(el => el.onclick = () => pickResult(lastResults[+el.dataset.i]));
