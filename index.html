@@ -66,6 +66,15 @@
   .poiCard b{display:block;font-size:14px;margin:1px 18px 2px 0}.poiCard .pc{font-size:11.5px;font-weight:700}.poiCard .pd{color:var(--mute)}
   .poiCard .pl{display:flex;gap:10px;margin-top:6px}.poiCard a{color:var(--accent2);font-weight:600;text-decoration:none}
   .poiCard .x{position:absolute;right:6px;top:6px;border:0;background:none;padding:2px 4px;color:var(--mute)}
+  .searchBox{position:relative;margin-top:8px}
+  .results{position:absolute;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);max-height:55vh;overflow:auto;z-index:200}
+  .ritem{padding:8px 11px;border-top:1px solid #f0f0ec;cursor:pointer;font-size:12.5px;line-height:1.4}
+  .ritem:first-child{border-top:0}.ritem:hover{background:#eefaf3}
+  .ritem b{font-size:13.5px;margin-right:6px}.ritem span{color:var(--accent2);font-size:11.5px}.ritem div{color:var(--mute)}
+  .rmsg{padding:9px 11px;font-size:12px;color:var(--mute);line-height:1.5}
+  .rhead{padding:8px 11px;background:#fff6e5;font-size:12px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:6px}
+  .rhead button{font-size:11.5px;padding:2px 7px}
+  .nopos{font-size:12px;color:var(--warn);font-weight:600;margin-top:2px}
   .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;z-index:999;opacity:0;transition:opacity .2s;pointer-events:none}
   .toast.show{opacity:1}
 
@@ -88,7 +97,10 @@
         <button id="btnImport">불러오기</button>
         <button id="btnKey">API 키</button>
       </div>
-      <input id="search" placeholder="주소·장소로 이동 (예: 성수동 서울숲)" style="margin-top:8px">
+      <div class="searchBox">
+        <input id="search" placeholder="🔍 장소·주소 검색 → 결과를 눌러 추가" autocomplete="off">
+        <div class="results" id="results" hidden></div>
+      </div>
     </div>
     <div class="banner" id="banner" style="display:none"></div>
     <div class="list" id="list"></div>
@@ -116,8 +128,8 @@
   <label>씬 / 컷</label><input name="scene" placeholder="S#3 오프닝 워킹샷">
   <label>주소</label><input name="address" placeholder="지도를 클릭하면 자동 입력">
   <div class="grid2">
-    <div><label>위도</label><input name="lat" required></div>
-    <div><label>경도</label><input name="lng" required></div>
+    <div><label>위도</label><input name="lat" placeholder="비우면 나중에 검색으로 지정"></div>
+    <div><label>경도</label><input name="lng"></div>
   </div>
   <label>메모 (주차·전원·화장실·허가 등)</label><textarea name="notes"></textarea>
   <label>근처 식당·카페 메모 (한 줄에 하나)</label><textarea name="nearby" placeholder="점심: ○○국밥 (도보 3분)&#10;카페: ○○커피 (단체석 有)"></textarea>
@@ -155,13 +167,15 @@ let selId = null, map, pano, streetLayer, tempMarker, addMode = false, markers =
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clean = arr => arr.map(({_n, ...s}) => s);
+const toNum = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
+const hasPos = s => Number.isFinite(s.lat) && Number.isFinite(s.lng);
 const sig = arr => JSON.stringify(clean(arr));
 
 async function fetchJson(url){ const r = await fetch(url, {cache:'no-store'}); if(!r.ok) throw new Error(r.status); return r.json(); }
 async function loadData(){
   try{ const v = await fetchJson('stops.json'); shared = Array.isArray(v) ? v : (v.stops || []); }
   catch(e){ shared = SAMPLE; toast('공용 일정(stops.json)을 불러오지 못했습니다'); }
-  shared.forEach((s,i) => { s.id = s.id || 'p'+i; s.lat = +s.lat; s.lng = +s.lng; });
+  shared.forEach((s,i) => { s.id = s.id || 'p'+i; s.lat = toNum(s.lat); s.lng = toNum(s.lng); });
   sharedSig = sig(shared);
   let draft = null; try{ draft = JSON.parse(localStorage.getItem(STORE)); }catch(e){}
   if(draft && Array.isArray(draft.stops) && sig(draft.stops) !== sharedSig){ stops = draft.stops; updateBanner(draft.base !== sharedSig); }
@@ -193,13 +207,14 @@ function renderList(){
   const el = $('#list'); const arr = sorted(); let html = '', day = null;
   arr.forEach((s,i) => {
     if(s.day !== day){ day = s.day; html += `<div class="day">${esc(day || '날짜 미지정')}</div>`; }
-    else if(i>0){ const p = arr[i-1]; const km = distKm(p,s); const free = startMin(s.time) - endMin(p.time);
+    else if(i>0 && hasPos(arr[i-1]) && hasPos(s)){ const p = arr[i-1]; const km = distKm(p,s); const free = startMin(s.time) - endMin(p.time);
       html += `<div class="gap">↓ ${km.toFixed(1)}km${free<9000&&free>=0?` · 이동/휴식 ${free}분`:''}</div>`; }
     s._n = i+1;
     html += `<div class="stop${s.id===selId?' sel':''}" data-id="${esc(s.id)}">
       <div class="num">${i+1}</div>
       <div><div class="t">${esc(s.time)}</div><div class="n">${esc(s.title)}</div>
-      <div class="s">${esc(s.scene)}${s.scene&&s.address?' · ':''}${esc(s.address)}</div></div></div>`;
+      <div class="s">${esc(s.scene)}${s.scene&&s.address?' · ':''}${esc(s.address)}</div>
+      ${hasPos(s)?'':'<div class="nopos">📍 위치 지정 필요 — 눌러서 검색</div>'}</div></div>`;
   });
   el.innerHTML = html || '<p class="hint" style="padding:16px">“+ 장소 추가”를 누른 뒤 지도를 클릭해 촬영 장소를 넣으세요.</p>';
   el.querySelectorAll('.stop').forEach(d => d.onclick = () => select(d.dataset.id, true));
@@ -230,7 +245,7 @@ function loadKakao(key){
 }
 
 function initMap(){
-  const first = sorted()[0];
+  const first = sorted().find(hasPos);
   map = new naver.maps.Map('map', { center: first ? new naver.maps.LatLng(first.lat, first.lng) : new naver.maps.LatLng(37.5666, 126.9784), zoom: 15, scaleControl: true,
     mapTypeControl: true, mapTypeControlOptions: { style: naver.maps.MapTypeControlStyle.BUTTON, position: naver.maps.Position.TOP_RIGHT },
     zoomControl: true, zoomControlOptions: { style: naver.maps.ZoomControlStyle.SMALL, position: naver.maps.Position.RIGHT_CENTER } });
@@ -260,30 +275,33 @@ function setTemp(pos){
   else tempMarker.setPosition(pos);
 }
 
-function onMapClick(coord){
+function onMapClick(coord, info){
   if(addMode){ addMode=false; $('#btnAdd').classList.remove('on'); openEdit(null, coord); return; }
   selId = null; renderList(); drawMarkers();
   setTemp(coord); ensurePano(coord);
-  showHud({ title:'선택한 위치', lat:coord.lat(), lng:coord.lng() }, false);
+  showHud({ title: info?.title || '선택한 위치', address: info?.address || '', scene: info?.category || '', lat:coord.lat(), lng:coord.lng(), picked: !!info }, false);
 }
 
 function drawMarkers(){
   if(!map) return;
   Object.values(markers).forEach(m => m.setMap(null)); markers = {};
   sorted().forEach((s,i) => {
+    if(!hasPos(s)) return;
     const m = new naver.maps.Marker({ map, position: new naver.maps.LatLng(s.lat, s.lng), zIndex: s.id===selId?500:100,
       icon:{ content:`<div class="mk${s.id===selId?' sel':''}"><div class="pin">${i+1} · ${esc((s.time||'').split('-')[0])}</div><div class="tail"></div></div>`, anchor:new naver.maps.Point(0,0) } });
     naver.maps.Event.addListener(m, 'click', () => select(s.id, false));
     markers[s.id] = m;
   });
   if(window._route) _route.setMap(null);
-  const path = sorted().map(s => new naver.maps.LatLng(s.lat, s.lng));
+  const path = sorted().filter(hasPos).map(s => new naver.maps.LatLng(s.lat, s.lng));
   window._route = new naver.maps.Polyline({ map, path, strokeColor:'#1d1d1b', strokeOpacity:.35, strokeWeight:3, strokeStyle:'shortdash' });
 }
 
 function select(id, pan){
   const s = stops.find(x => x.id === id); if(!s) return;
   selId = id; renderList(); drawMarkers();
+  if(!hasPos(s)){ startAssign(s); return; }
+  assignFor = null;
   const pos = new naver.maps.LatLng(s.lat, s.lng);
   if(pan) map.panTo(pos);
   if(tempMarker){ tempMarker.setMap(null); tempMarker = null; }
@@ -381,18 +399,18 @@ function showHud(s, saved){
       s.pov = { pan:v.pan, tilt:v.tilt, fov:v.fov }; if(p){ s.lat = p.lat(); s.lng = p.lng(); }
       save(); drawMarkers(); toast('로드뷰 위치·앵글을 저장했습니다. 다음에 열면 이 앵글로 보입니다'); };
   } else {
-    $('#hudAdd').onclick = () => openEdit(null, new naver.maps.LatLng(s.lat, s.lng));
+    $('#hudAdd').onclick = () => openEdit(null, new naver.maps.LatLng(s.lat, s.lng), s.picked ? { title:s.title, address:s.address } : null);
   }
 }
 
 /* ---------- 편집 ---------- */
 let editing = null;
-function openEdit(s, coord){
+function openEdit(s, coord, preset){
   editing = s; const f = $('#formStop');
   $('#dlgTitle').textContent = s ? '장소 편집' : '장소 추가';
   $('#btnDelete').style.visibility = s ? 'visible' : 'hidden';
   const last = sorted().slice(-1)[0];
-  const v = s || { day: last?.day || '1일차', time:'', title:'', scene:'', address:'', lat: coord?.lat().toFixed(6), lng: coord?.lng().toFixed(6), notes:'', nearby:'' };
+  const v = s || { day: last?.day || '1일차', time:'', title:'', scene:'', address:'', lat: coord?.lat().toFixed(6), lng: coord?.lng().toFixed(6), notes:'', nearby:'', ...(preset || {}) };
   ['day','time','title','scene','address','lat','lng','notes','nearby'].forEach(k => f[k].value = v[k] ?? '');
   if(!s && coord && naver.maps.Service){
     naver.maps.Service.reverseGeocode({ coords: coord, orders: 'roadaddr,addr' }, (st, res) => {
@@ -406,8 +424,8 @@ $('#formStop').addEventListener('submit', e => {
   if(e.submitter?.value !== 'ok') return;
   const f = e.target, d = {};
   ['day','time','title','scene','address','notes','nearby'].forEach(k => d[k] = f[k].value.trim());
-  d.lat = parseFloat(f.lat.value); d.lng = parseFloat(f.lng.value);
-  if(!isFinite(d.lat) || !isFinite(d.lng)){ e.preventDefault(); toast('위도·경도를 확인하세요'); return; }
+  d.lat = toNum(f.lat.value.trim()); d.lng = toNum(f.lng.value.trim());
+  if((d.lat === null) !== (d.lng === null)){ e.preventDefault(); toast('위도·경도를 둘 다 넣거나 둘 다 비워 두세요'); return; }
   if(editing) Object.assign(editing, d); else { d.id = 's' + Date.now().toString(36); stops.push(d); editing = d; }
   save(); renderList(); drawMarkers(); select(editing.id, true);
 });
@@ -429,18 +447,68 @@ $('#btnExport').onclick = () => {
 $('#btnImport').onclick = () => $('#fileImport').click();
 $('#fileImport').onchange = async e => {
   try{ const arr = JSON.parse(await e.target.files[0].text()); if(!Array.isArray(arr)) throw 0;
-    stops = arr.map((s,i) => ({ ...s, id: s.id || 'i'+i+Date.now().toString(36), lat:+s.lat, lng:+s.lng })); save(); renderList(); drawMarkers(); toast(`${stops.length}개 장소를 불러왔습니다`);
+    stops = arr.map((s,i) => ({ ...s, id: s.id || 'i'+i+Date.now().toString(36), lat:toNum(s.lat), lng:toNum(s.lng) })); save(); renderList(); drawMarkers(); toast(`${stops.length}개 장소를 불러왔습니다`);
   }catch(err){ toast('JSON 형식이 올바르지 않습니다'); }
   e.target.value = '';
 };
-$('#search').addEventListener('keydown', e => {
-  if(e.key !== 'Enter' || !map) return;
-  naver.maps.Service.geocode({ query: e.target.value }, (st, res) => {
-    const a = st === naver.maps.Service.Status.OK && res.v2.addresses[0];
-    if(!a){ toast('주소를 찾지 못했습니다 (도로명·지번 주소로 입력해 보세요)'); return; }
-    const pos = new naver.maps.LatLng(+a.y, +a.x); map.setCenter(pos); map.setZoom(17); onMapClick(pos);
+/* ---------- 장소 검색 → 바로 추가 ---------- */
+let assignFor = null, searchTimer = null, lastResults = [];
+function startAssign(s){
+  assignFor = s; $('#hud').style.display = 'none';
+  const q = s.title || s.address || ''; $('#search').value = q; $('#search').focus();
+  runSearch(q, true);
+  toast(`“${s.title}”의 정확한 위치를 검색 결과에서 고르세요`);
+}
+function kakaoKeyword(q){
+  return new Promise(res => {
+    if(!kakaoReady) return res([]);
+    const c = map ? map.getCenter() : null;
+    new kakao.maps.services.Places().keywordSearch(q, (data, st) => res(st === kakao.maps.services.Status.OK ? data.map(d => ({
+      name:d.place_name, address:d.road_address_name || d.address_name, category:(d.category_name||'').split(' > ').pop(), lat:+d.y, lng:+d.x, phone:d.phone })) : []),
+      c ? { location:new kakao.maps.LatLng(c.lat(), c.lng()) } : {});
   });
+}
+function naverGeocode(q){
+  return new Promise(res => {
+    if(!window.naver || !naver.maps.Service) return res([]);
+    naver.maps.Service.geocode({ query:q }, (st, r) => res(st === naver.maps.Service.Status.OK ? (r.v2.addresses || []).map(a => ({
+      name:a.roadAddress || a.jibunAddress, address:a.jibunAddress || '', category:'주소', lat:+a.y, lng:+a.x })) : []));
+  });
+}
+async function runSearch(q, force){
+  q = (q || '').trim(); const box = $('#results');
+  if(q.length < 2){ box.hidden = true; return; }
+  if(!map){ box.hidden = false; box.innerHTML = '<div class="rmsg">지도가 아직 준비되지 않았습니다</div>'; return; }
+  box.hidden = false; box.innerHTML = '<div class="rmsg">검색 중…</div>';
+  const [places, addrs] = await Promise.all([kakaoKeyword(q), naverGeocode(q)]);
+  if(q !== $('#search').value.trim() && !force) return;
+  lastResults = [...places, ...addrs].slice(0, 15);
+  const head = assignFor ? `<div class="rhead">📍 “${esc(assignFor.title)}” 위치로 지정할 결과를 고르세요 <button id="rCancel">취소</button></div>` : '';
+  const tip = kakaoReady ? '' : '<div class="rmsg">지금은 <b>주소</b>만 검색됩니다. 가게·건물 이름으로 찾으려면 config.json에 카카오 JavaScript 키를 넣어 주세요.</div>';
+  box.innerHTML = head + (lastResults.length ? lastResults.map((r,i) => `<div class="ritem" data-i="${i}">
+      <b>${esc(r.name)}</b><span>${esc(r.category)}</span><div>${esc(r.address)}</div></div>`).join('') : '<div class="rmsg">검색 결과가 없습니다</div>') + tip;
+  box.querySelectorAll('.ritem').forEach(el => el.onclick = () => pickResult(lastResults[+el.dataset.i]));
+  $('#rCancel') && ($('#rCancel').onclick = () => { assignFor = null; box.hidden = true; });
+}
+function pickResult(r){
+  $('#results').hidden = true;
+  const pos = new naver.maps.LatLng(r.lat, r.lng);
+  map.setCenter(pos); map.setZoom(17);
+  if(assignFor){
+    const s = assignFor; assignFor = null;
+    s.lat = r.lat; s.lng = r.lng; if(!s.address) s.address = r.address || r.name;
+    save(); renderList(); drawMarkers(); select(s.id, true);
+    toast(`“${s.title}” 위치를 지정했습니다. 팀원과 공유하려면 JSON 저장 → stops.json 교체`);
+    return;
+  }
+  onMapClick(pos, r.category === '주소' ? { title:'', address:r.name } : { title:r.name, address:r.address, category:r.category });
+}
+$('#search').addEventListener('input', e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch(e.target.value), 450); });
+$('#search').addEventListener('keydown', e => {
+  if(e.key === 'Enter'){ clearTimeout(searchTimer); const first = $('#results .ritem'); if(first && !$('#results').hidden && lastResults.length && e.target.dataset.last === e.target.value) first.click(); else runSearch(e.target.value, true); e.target.dataset.last = e.target.value; }
+  if(e.key === 'Escape'){ $('#results').hidden = true; }
 });
+document.addEventListener('click', e => { if(!e.target.closest('.searchBox') && !e.target.closest('.stop')) $('#results').hidden = true; });
 
 loadData().then(() => { renderList(); loadNaver(); });
 </script>
