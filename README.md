@@ -1,0 +1,1 @@
+# shoot-location-map
