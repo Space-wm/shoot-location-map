@@ -442,7 +442,7 @@ function initMap(){
 function geocodeOne(addr){
   return new Promise(res => {
     if(!naver.maps.Service) return res(null);
-    const road = (addr.match(/^.*?(로|길)\s*\d+(-\d+)?/) || [])[0];
+    const road = (addr.replace(/\s+/g,' ').match(/^.*?\S+(로|길) \d+(-\d+)?/) || [])[0];
     const tries = [addr, road].filter((q, i, a) => q && a.indexOf(q) === i);
     const next = () => { const q = tries.shift(); if(!q) return res(null);
       naver.maps.Service.geocode({ query:q }, (st, r) => { const a = st === naver.maps.Service.Status.OK && r.v2.addresses && r.v2.addresses[0];
