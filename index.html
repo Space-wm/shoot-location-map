@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>촬영 로케이션 맵 · 네이버 로드뷰</title>
 
 <meta name="theme-color" content="#0a84ff">
@@ -42,8 +42,10 @@ textarea{resize:vertical;min-height:64px}
 label{font-size:13px;color:var(--mute);display:block;margin:10px 0 4px}
 
 /* 지도: 화면 전체 */
-.mapWrap{position:fixed;inset:0}
-#map{width:100%;height:100%}
+.mapWrap{position:fixed;inset:0;touch-action:none}
+#map{width:100%;height:100%;touch-action:none}
+#pano{touch-action:none}
+html,body{touch-action:manipulation;overscroll-behavior:none}
 
 /* 패널: 모바일은 아래에서 올라오는 시트, 데스크톱은 왼쪽 떠 있는 유리 패널 */
 .panel{position:fixed;z-index:30;left:0;right:0;bottom:0;height:var(--sheet-h,46dvh);border-radius:26px 26px 0 0;display:flex;flex-direction:column;overflow:hidden;
@@ -564,12 +566,17 @@ function openPano(){
   const w = $('#panoWin'); if(isMobile()){ w.classList.add('open'); setSheet('peek'); } else w.classList.remove('min');
   if(lastPano){ pano = null; $('#pano').innerHTML = ''; ensurePano(lastPano.pos, lastPano.pov); }
 }
+// iOS Safari: 두 손가락 확대가 지도 대신 페이지 전체를 키우지 않도록 막는다 (지도·로드뷰는 자체 제스처로 확대)
+['gesturestart','gesturechange','gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive:false }));
 function panoResize(){ if(!pano) return; const el = $('#pano');
   requestAnimationFrame(() => { try{ pano.setSize ? pano.setSize(new naver.maps.Size(el.clientWidth, el.clientHeight)) : window.dispatchEvent(new Event('resize')); }catch(e){} }); }
 function setPanoBig(on){
   const w = $('#panoWin'), b = $('#panoBig'); w.classList.toggle('isBig', on);
   b.innerHTML = ic(on ? 'shrink' : 'expand'); b.title = b.ariaLabel = on ? '작게 보기' : '로드뷰 크게 보기';
-  panoResize();
+  // 크기가 바뀐 뒤 로드뷰를 현재 위치·시선 그대로 다시 만들어 새 크기를 꽉 채운다
+  requestAnimationFrame(() => { if(!lastPano || !panoVisible()) return;
+    const pov = (pano && pano.getPov && pano.getPov()) || lastPano.pov, pos = (pano && pano.getPosition && pano.getPosition()) || lastPano.pos;
+    pano = null; $('#pano').innerHTML = ''; ensurePano(pos, pov); });
 }
 $('#panoBig').onclick = () => { const on = !$('#panoWin').classList.contains('isBig'); if(on && !panoVisible()) openPano(); setPanoBig(on); };
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('#panoWin').classList.contains('isBig')) setPanoBig(false); });
