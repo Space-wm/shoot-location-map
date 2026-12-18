@@ -75,6 +75,7 @@ html,body{touch-action:manipulation;overscroll-behavior:none}
 .stop .nt.clamp:not(.open){display:block;max-height:calc(1.55em * 3 + 14px);-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
 .stop .nt.open{display:block;-webkit-line-clamp:unset}
 .stop .ntMore{margin-top:-8px;min-height:30px;padding:0 4px;border:0;background:transparent;color:var(--g1);font-size:12.5px;font-weight:600}
+em.rt{font-style:normal;font-size:11px;font-weight:700;color:#fff;background:#34c759;padding:1px 6px;border-radius:999px;margin-left:2px;vertical-align:1px}
 .stop .dist{color:var(--g1);font-weight:600}
 .me{width:18px;height:18px;border-radius:50%;background:#0a84ff;border:3px solid #fff;box-shadow:0 0 0 6px rgba(10,132,255,.25),0 2px 6px rgba(0,0,0,.3)}
 @media (prefers-reduced-motion:reduce){.live .dot{animation:none}}
@@ -476,6 +477,34 @@ function drive(a, b){
   const road = distKm(a, b) * 1.35, kmh = road < 3 ? 18 : road < 10 ? 24 : 35;
   return { km: road, min: Math.round(road / kmh * 60 + 5) };
 }
+// 실시간 차량 시간: config.json의 routeApi(내 도메인의 Cloudflare Worker)가 있으면 네이버 실시간 교통 기준 시간을 받아 쓴다.
+// 없거나 실패하면 위의 추정치를 그대로 쓴다.
+let ROUTE_API = '';
+const liveRoutes = new Map(), routePending = new Set();
+const ROUTE_TTL = 180000;
+const rkey = (a, b) => `${(+a.lng).toFixed(4)},${(+a.lat).toFixed(4)}>${(+b.lng).toFixed(4)},${(+b.lat).toFixed(4)}`;
+let routeRefreshT = null;
+function scheduleRouteRefresh(){ clearTimeout(routeRefreshT); routeRefreshT = setTimeout(() => { renderList(); drawMarkers(); updateLive(); }, 250); }
+async function fetchRoute(a, b){
+  const k = rkey(a, b); if(!ROUTE_API || routePending.has(k)) return;
+  routePending.add(k);
+  try{
+    const r = await fetch(`${ROUTE_API}/?start=${(+a.lng).toFixed(5)},${(+a.lat).toFixed(5)}&goal=${(+b.lng).toFixed(5)},${(+b.lat).toFixed(5)}`);
+    const d = await r.json();
+    if(r.ok && d.minutes > 0){ liveRoutes.set(k, { min: d.minutes, km: d.meters / 1000, t: Date.now() }); scheduleRouteRefresh(); }
+    else liveRoutes.set(k, { fail: true, t: Date.now() });
+  }catch(e){ liveRoutes.set(k, { fail: true, t: Date.now() }); }
+  finally{ routePending.delete(k); }
+}
+// 화면에 쓸 차량 시간: 신선한 실시간 값이 있으면 그것, 없으면 추정치 (+ 뒤에서 실시간 값 요청)
+function carTime(a, b, fetchIt = true){
+  const est = drive(a, b), k = rkey(a, b), lv = liveRoutes.get(k);
+  const fresh = lv && Date.now() - lv.t < ROUTE_TTL;
+  if(fetchIt && ROUTE_API && !fresh) fetchRoute(a, b);
+  if(lv && !lv.fail && Date.now() - lv.t < ROUTE_TTL * 3) return { min: lv.min, km: lv.km, live: true };
+  return { ...est, live: false };
+}
+const carLabel = dv => dv.live ? `차량 ${dv.min}분 <em class="rt">실시간</em>` : `차량 약 ${dv.min}분`;
 function routeUrl(a, b){
   const n = x => encodeURIComponent(x.title || x.address || '경유지');
   if(isMobile()) return `nmap://route/car?slat=${a.lat}&slng=${a.lng}&sname=${n(a)}&dlat=${b.lat}&dlng=${b.lng}&dname=${n(b)}&appname=${encodeURIComponent(location.origin)}`;
@@ -493,8 +522,8 @@ function renderList(){
     html += `<div class="day" style="--c:${d.color}"><i></i>${esc(d.day || '날짜 미지정')}<small>${d.stops.length}곳${d.km ? ' · ' + fmtKm(d.km) : ''}</small></div>`;
     d.stops.forEach((s,i) => {
       if(i > 0 && hasPos(d.stops[i-1]) && hasPos(s)){ const p = d.stops[i-1], free = startMin(s.time) - endMin(p.time);
-        const dv = drive(p, s), ok = !(free < 9000 && free >= 0) || dv.min <= free;
-        html += `<div class="gap" style="--c:${d.color}"><span class="car">${ic('car')}차량 약 ${dv.min}분</span> · ${fmtKm(dv.km)}${free<9000&&free>=0?` · <span class="${ok?'':'tight'}">${ok ? '여유 ' + (free - dv.min) + '분' : '시간 부족 ' + (dv.min - free) + '분'}</span>`:''}<a href="${routeUrl(p, s)}" target="_blank" rel="noopener">길찾기 ›</a></div>`; }
+        const dv = carTime(p, s), ok = !(free < 9000 && free >= 0) || dv.min <= free;
+        html += `<div class="gap" style="--c:${d.color}"><span class="car">${ic('car')}${carLabel(dv)}</span> · ${fmtKm(dv.km)}${free<9000&&free>=0?` · <span class="${ok?'':'tight'}">${ok ? '여유 ' + (free - dv.min) + '분' : '시간 부족 ' + (dv.min - free) + '분'}</span>`:''}<a href="${routeUrl(p, s)}" target="_blank" rel="noopener">길찾기 ›</a></div>`; }
       s._n = ++n;
       html += `<div class="stop${s.id===selId?' sel':''}${i===0?' first':''}${i===d.stops.length-1?' last':''}" style="--c:${d.color}" data-id="${esc(s.id)}" tabindex="0">
         <div class="num">${n}</div>
@@ -543,6 +572,7 @@ async function loadNaver(){
   const k = (cfg && cfg.naverClientId ? { key: cfg.naverClientId, legacy: !!cfg.legacy } : null) ||
     JSON.parse(localStorage.getItem(KEYSTORE) || 'null') || (new URLSearchParams(location.search).get('key') ? {key:new URLSearchParams(location.search).get('key')} : null);
   if(cfg && cfg.kakaoJsKey) loadKakao(cfg.kakaoJsKey);
+  if(cfg && cfg.routeApi){ ROUTE_API = String(cfg.routeApi).replace(/\/$/, ''); renderList(); }
   if(!k){ $('#dlgKey').showModal(); return; }
   window.navermap_authFailure = () => { toast('API 인증 실패: Client ID 또는 Web 서비스 URL 등록을 확인하세요'); $('#dlgKey').showModal(); };
   const sc = document.createElement('script');
@@ -743,7 +773,7 @@ function drawRoute(){
         endIcon: naver.maps.PointingIcon.BLOCK_ARROW, endIconSize: 18 }));
       const km = distKm(a, b), free = startMin(b.time) - endMin(a.time);
       routeObjs.push(new naver.maps.Marker({ map, position:new naver.maps.LatLng((a.lat+b.lat)/2, (a.lng+b.lng)/2), clickable:false, zIndex:45,
-        icon:{ content:`<div class="leg" style="--c:${color}">차량 약 ${drive(a, b).min}분</div>`, anchor:new naver.maps.Point(0,0) } }));
+        icon:{ content:`<div class="leg" style="--c:${color}">${(dv => (dv.live ? '차량 ' : '차량 약 ') + dv.min + '분')(carTime(a, b, false))}</div>`, anchor:new naver.maps.Point(0,0) } }));
       routeLegs.push({ a, b, color, km, di });
     }
   });
@@ -775,6 +805,7 @@ function startRouteAnim(){
 }
 
 /* ---------- 실시간 내 위치 → 목적지 거리·도착 예상 ---------- */
+let liveBar = {};
 let myPos = null, watchId = null, meMarker = null, meCircle = null, meLine = null, liveTimer = null, firstFix = false;
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const hhmm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0'); };
@@ -819,7 +850,12 @@ function updateLive(){
   const d = liveDest(), box = $('#live');
   document.querySelectorAll('.stop .dist').forEach(el => { const s = stops.find(x => x.id === el.dataset.id); if(s && hasPos(s)) el.textContent = ' · 지금 위치에서 ' + fmtKm(distKm(myPos, s)); });
   if(!d){ box.hidden = true; return; }
-  const dv = drive(myPos, d), straight = distKm(myPos, d), arrive = nowMin() + dv.min, start = startMin(d.time);
+  // 내 위치 → 목적지: 1분에 한 번 또는 300m 이상 움직였을 때만 실시간 시간을 다시 묻는다
+  if(ROUTE_API && (!liveBar.at || liveBar.dest !== d.id || Date.now() - liveBar.t > 60000 || distKm(liveBar.at, myPos) > 0.3)){
+    liveBar = { dest: d.id, at: { lat: myPos.lat, lng: myPos.lng }, t: Date.now() }; fetchRoute(liveBar.at, d);
+  }
+  const lb = liveBar.at && liveBar.dest === d.id ? carTime(liveBar.at, d, false) : null;
+  const dv = lb && lb.live ? lb : { ...drive(myPos, d), live: false }, straight = distKm(myPos, d), arrive = nowMin() + dv.min, start = startMin(d.time);
   const near = straight < 0.15;
   // 촬영 당일처럼 일정 시간과 가까울 때만 늦음/여유를 보여 준다 (다른 날·밤에는 의미가 없으므로 생략)
   const diff = start < 9999 && Math.abs(start - arrive) <= 180 ? start - arrive : null;
@@ -827,7 +863,7 @@ function updateLive(){
   box.innerHTML = `<span class="dot"></span>
     <div class="l1">${d.id === selId ? '선택한 목적지' : '다음 목적지'} · <b>${d._n || ''}. ${esc(d.title)}</b>${d.time ? ' (' + esc(d.time) + ')' : ''}</div>
     <div class="go"><a href="${routeUrl({ title:'내 위치', lat:myPos.lat, lng:myPos.lng }, d)}" target="_blank" rel="noopener">길찾기</a><button type="button" id="liveStop">끄기</button></div>
-    <div class="l2">${near ? '목적지 근처' : `${fmtKm(straight)} · 차량 약 ${dv.min}분 · ${hhmm(arrive)} 도착`} ${status}</div>`;
+    <div class="l2">${near ? '목적지 근처' : `${fmtKm(straight)} · ${dv.live ? `차량 ${dv.min}분 <em class="rt">실시간</em>` : `차량 약 ${dv.min}분`} · ${hhmm(arrive)} 도착`} ${status}</div>`;
   $('#liveStop').onclick = stopTrack;
   const wasHidden = box.hidden; box.hidden = false;
   if(wasHidden && isMobile()) setSheet(sheetState);

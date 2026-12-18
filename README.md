@@ -89,6 +89,25 @@
 
 로드뷰 앵글을 저장하면 `pov`(방향) 항목이 자동으로 추가됩니다.
 
+## 실시간 차량 소요 시간 (선택, 내 도메인의 Cloudflare Worker)
+
+기본 상태에서 일정 사이·내 위치→목적지의 **차량 시간은 거리로 계산한 추정치**(`차량 약 ○분`)입니다.
+네이버 **Directions 5**(실시간 교통 반영)를 쓰면 `차량 ○분 [실시간]`으로 바뀝니다.
+이 API는 비밀 키(Client Secret)가 필요해서, 비밀 키를 숨겨 두는 작은 중계 서버(Cloudflare Worker)를 거칩니다. 코드는 `worker/route-worker.js` 입니다.
+
+1. **네이버 클라우드**: Maps → Application → 해당 앱 **변경** → **Directions 5** 체크 → 저장. 앱의 **인증 정보**에서 Client ID와 **Client Secret**을 확인합니다. (Directions는 사용량에 따라 요금이 생길 수 있으니 요금표를 확인하세요.)
+2. **Cloudflare** (도메인이 연결된 계정): Workers & Pages → **Create** → Worker → 이름 예) `shoot-route` → Deploy → **Edit code** → `worker/route-worker.js` 내용 전체를 붙여넣고 **Deploy**.
+3. 그 Worker의 **Settings → Variables and Secrets**:
+   - `NCP_KEY_ID` (Text): 네이버 Client ID
+   - `NCP_KEY` (**Secret**): 네이버 Client Secret
+4. **Settings → Domains & Routes → Add → Custom domain**: 예) `route.내도메인` 입력 → 추가.
+5. `config.json`에 `"routeApi": "https://route.내도메인"` 을 넣으면 페이지가 실시간 시간을 쓰기 시작합니다.
+
+- 같은 구간은 3분 동안 다시 묻지 않고(캐시), 내 위치는 1분에 한 번 또는 300m 이상 움직였을 때만 다시 묻습니다.
+- Worker는 `https://space-wm.github.io`에서 온 요청만 받습니다. 다른 사이트에서 쓰려면 `ALLOWED_ORIGINS` 변수에 쉼표로 추가하세요.
+- 일정 사이의 실시간 시간은 **지금 출발할 때** 기준입니다(촬영 당일 시간대의 예측이 아님).
+- Worker가 꺼져 있거나 오류가 나면 페이지는 자동으로 추정치를 씁니다.
+
 ## 내 컴퓨터에서 미리 보기
 
 파일을 더블클릭하면 `stops.json`을 읽지 못합니다. 저장소 폴더에서 아래 명령으로 띄운 뒤 `http://localhost:8000`을 여세요.
