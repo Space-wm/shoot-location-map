@@ -651,19 +651,20 @@ const panoVisible = () => isMobile() ? $('#panoWin').classList.contains('open') 
 let panoUserClosed = false;
 function openPano(){ panoUserClosed = false;
   const w = $('#panoWin'); if(isMobile()){ if(!w.classList.contains('open') && !uiStack.includes('pano')) uiPush('pano'); w.classList.add('open'); setSheet('peek'); } else w.classList.remove('min');
-  if(lastPano){ pano = null; $('#pano').innerHTML = ''; ensurePano(lastPano.pos, lastPano.pov); }
+  if(lastPano){ if(pano){ panoFit(); pano.setPosition(lastPano.pos); if(lastPano.pov) pano.setPov(lastPano.pov); } else ensurePano(lastPano.pos, lastPano.pov); }
 }
 // iOS Safari: 두 손가락 확대가 지도 대신 페이지 전체를 키우지 않도록 막는다 (지도·로드뷰는 자체 제스처로 확대)
 ['gesturestart','gesturechange','gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive:false }));
-function panoResize(){ if(!pano) return; const el = $('#pano');
-  requestAnimationFrame(() => { try{ pano.setSize ? pano.setSize(new naver.maps.Size(el.clientWidth, el.clientHeight)) : window.dispatchEvent(new Event('resize')); }catch(e){} }); }
+// 로드뷰는 한 번만 만들고, 창 크기가 바뀌면 크기만 다시 맞춘다
+// (다시 만들면 아이폰 사파리의 3D 그래픽 한도를 넘겨 흰 화면이 된다)
+function panoFit(){ if(!pano) return; const el = $('#pano');
+  const fit = () => { try{ if(pano.setSize) pano.setSize(new naver.maps.Size(el.clientWidth, el.clientHeight)); else naver.maps.Event.trigger(pano, 'resize'); }catch(e){}
+    window.dispatchEvent(new Event('resize')); };
+  requestAnimationFrame(() => { fit(); setTimeout(fit, 250); }); }
 function setPanoBig(on){
   const w = $('#panoWin'), b = $('#panoBig'); if(w.classList.contains('isBig') === on) return; w.classList.toggle('isBig', on);
   b.innerHTML = ic(on ? 'shrink' : 'expand'); b.title = b.ariaLabel = on ? '작게 보기' : '로드뷰 크게 보기';
-  // 크기가 바뀐 뒤 로드뷰를 현재 위치·시선 그대로 다시 만들어 새 크기를 꽉 채운다
-  requestAnimationFrame(() => { if(!lastPano || !panoVisible()) return;
-    const pov = (pano && pano.getPov && pano.getPov()) || lastPano.pov, pos = (pano && pano.getPosition && pano.getPosition()) || lastPano.pos;
-    pano = null; $('#pano').innerHTML = ''; ensurePano(pos, pov); });
+  panoFit();
 }
 // 뒤로 가기(아이폰 스와이프·안드로이드 뒤로 버튼)로 크게 보기 → 작게 → 로드뷰 닫기 순서로 되돌린다
 const uiStack = [];
@@ -690,8 +691,10 @@ function ensurePano(pos, pov){
   if(!window.naver || !panoVisible()) return;
   $('#panoEmpty').style.display = 'none';
   if(!pano){
-    pano = new naver.maps.Panorama('pano', { position: pos, pov: pov || {pan:0, tilt:0, fov:100}, aroundControl: true, flightSpot: true,
-      zoomControl: true, zoomControlOptions: { position: naver.maps.Position.RIGHT_BOTTOM, style: naver.maps.ZoomControlStyle.SMALL } });
+    const base = { position: pos, pov: pov || {pan:0, tilt:0, fov:100}, aroundControl: true, flightSpot: true };
+    try{ pano = new naver.maps.Panorama('pano', { ...base, zoomControl: true }); }
+    catch(e){ try{ $('#pano').innerHTML = ''; pano = new naver.maps.Panorama('pano', base); }
+      catch(e2){ pano = null; const em = $('#panoEmpty'); em.style.display = ''; em.innerHTML = '로드뷰를 열지 못했습니다<br><small>페이지를 새로고침해 주세요</small>'; return; } }
     naver.maps.Event.addListener(pano, 'pano_status', st => { if(st !== 'OK') toast('이 위치 근처엔 로드뷰가 없습니다. 파란 길 위를 눌러보세요'); });
     naver.maps.Event.addListener(pano, 'pano_changed', () => { // 로드뷰 안에서 이동하면 지도 위 표시도 따라감
       const p = pano.getPosition(); if(p && !selId){ setTemp(p); }
