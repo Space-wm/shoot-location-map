@@ -410,6 +410,10 @@ document.querySelectorAll('[data-ic]').forEach(b => b.insertAdjacentHTML('afterb
 
 /* ---------- 데이터 ---------- */
 const STORE = 'locmap.stops.v1', KEYSTORE = 'locmap.key.v1';
+const APP_VER = '2026-12-18-merge';
+// 옛날 페이지가 캐시에 남아 공용 일정을 덮어쓰지 않도록, 새 버전이 올라오면 자동으로 새로고침
+async function checkVersion(){ try{ const v = await (await fetch('version.json?t=' + Date.now(), {cache:'no-store'})).json(); if(v.ver && v.ver !== APP_VER && !sessionStorage.getItem('locmap.reloaded.' + v.ver)){ sessionStorage.setItem('locmap.reloaded.' + v.ver, '1'); location.reload(); } }catch(e){} }
+checkVersion(); document.addEventListener('visibilitychange', () => { if(!document.hidden) checkVersion(); });
 const SAMPLE = [
   {id:'a1',day:'1일차 (예시)',time:'07:30-09:00',title:'서울숲 은행나무길',scene:'S#1 오프닝 워킹',address:'서울 성동구 뚝섬로 273',lat:37.5444,lng:127.0374,notes:'stops.json을 불러오지 못해 예시를 보여 주는 중입니다',nearby:''}
 ];
@@ -1148,6 +1152,20 @@ $('#btnTokenClear').onclick = () => { localStorage.removeItem(TOKEN_KEY); toast(
 const b64enc = t => btoa(unescape(encodeURIComponent(t)));
 const b64dec = t => decodeURIComponent(escape(atob(t.replace(/\s/g, ''))));
 const normShared = arr => arr.map((s,i) => ({ ...s, id: s.id || 'p'+i, lat: toNum(s.lat), lng: toNum(s.lng) }));
+// 3-way 합치기: base(이 화면을 열 때의 공용) → mine(내 화면) 의 차이만 remote(지금 공용)에 적용
+function mergeOnto(remote, base, mine){
+  const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
+  const out = remote.map(r => JSON.parse(JSON.stringify(r)));
+  base.forEach(b => { if(!mine.some(m => m.id === b.id)){ const i = out.findIndex(r => r.id === b.id); if(i >= 0) out.splice(i, 1); } }); // 내가 지운 일정
+  mine.forEach(m => {
+    const b = base.find(x => x.id === m.id), r = out.find(x => x.id === m.id);
+    if(!b){ if(!r) out.push(JSON.parse(JSON.stringify(m))); return; } // 내가 새로 추가한 일정
+    if(!r) return; // 다른 사람이 지운 일정은 되살리지 않음
+    Object.keys(m).forEach(k => { if(k !== '_n' && !same(m[k], b[k])) r[k] = m[k]; });
+  });
+  return out;
+}
+const lostNotes = (before, after) => before.filter(b => String(b.notes||'').trim() && !String((after.find(a => a.id === b.id) || {}).notes||'').trim()).map(b => b.title || b.address || '이름 없는 일정');
 $('#btnShareSave').onclick = async () => {
   let token = getToken();
   if(!token){ token = $('#ghToken').value.trim(); if(!token){ $('#ghToken').focus(); toast('GitHub 토큰을 붙여넣어 주세요'); return; } }
@@ -1161,8 +1179,11 @@ $('#btnShareSave').onclick = async () => {
     if(!cur.ok) return fail(`GitHub에서 공용 일정을 읽지 못했습니다 (${cur.status})`);
     const meta = await cur.json();
     let remote = []; try{ const v = JSON.parse(b64dec(meta.content)); remote = Array.isArray(v) ? v : (v.stops || []); }catch(e){}
-    if(sig(normShared(remote)) !== loadedSig && !confirm('이 화면을 연 뒤에 다른 사람이 공용 일정을 바꿨습니다.\n내 화면의 일정으로 덮어쓸까요?\n(취소하면 저장하지 않습니다. 새로고침하면 최신 일정을 볼 수 있어요)'))
-      return fail('저장을 취소했습니다');
+    // 덮어쓰기 대신 합치기: 내가 이 화면에서 실제로 바꾼 칸만 최신 공용 일정 위에 얹는다
+    const merged = mergeOnto(normShared(remote), shared, stops);
+    const lost = lostNotes(normShared(remote), merged);
+    if(lost.length && !confirm(`다음 일정의 메모가 지워집니다:\n· ${lost.join('\n· ')}\n\n정말 저장할까요?`)) return fail('저장을 취소했습니다');
+    stops = merged;
     const text = JSON.stringify(clean(sorted()), null, 2) + '\n';
     const put = await fetch(url, { method: 'PUT', headers: { ...hdr, 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: '사이트에서 촬영 일정 수정', content: b64enc(text), sha: meta.sha, branch: 'main' }) });
