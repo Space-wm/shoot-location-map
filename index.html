@@ -57,6 +57,20 @@ html,body{touch-action:manipulation;overscroll-behavior:none}
 .grab{flex:none;padding:8px 18px 6px;touch-action:none;cursor:grab}
 .grab .bar{width:40px;height:5px;border-radius:3px;background:color-mix(in srgb,var(--mute) 45%,transparent);margin:0 auto 10px}
 .titleRow{display:flex;align-items:center;gap:10px}
+.live{margin:10px 0 2px;padding:10px 12px;border-radius:16px;background:var(--soft);display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center}
+.live .dot{grid-row:span 2;width:12px;height:12px;border-radius:50%;background:var(--g1);box-shadow:0 0 0 4px color-mix(in srgb,var(--g1) 25%,transparent);animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--g1) 10%,transparent)}}
+.live .l1{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.live .l1 b{color:var(--ink)}
+.live .l2{font-size:16px;font-weight:700;letter-spacing:-.01em}
+.live .l2 .late{color:var(--warn)}
+.live .l2 .ok{color:#34c759}
+.live .go{grid-row:span 2;display:flex;flex-direction:column;gap:4px}
+.live .go a,.live .go button{min-height:32px;padding:0 10px;font-size:12.5px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-weight:600}
+.live .go a{background:var(--grad);color:#fff}
+.stop .dist{color:var(--g1);font-weight:600}
+.me{width:18px;height:18px;border-radius:50%;background:#0a84ff;border:3px solid #fff;box-shadow:0 0 0 6px rgba(10,132,255,.25),0 2px 6px rgba(0,0,0,.3)}
+@media (prefers-reduced-motion:reduce){.live .dot{animation:none}}
 .titleRow h1{font-size:22px;line-height:1.1;margin:0;font-weight:700;letter-spacing:-.02em}
 .titleRow p{margin:2px 0 0;font-size:13.5px;color:var(--mute)}
 .titleRow .key{margin-left:auto;width:40px;min-height:40px;border-radius:50%}
@@ -149,10 +163,12 @@ html,body{touch-action:manipulation;overscroll-behavior:none}
 .panoWin .x{position:absolute;z-index:41;right:10px;top:10px;width:40px;min-height:40px;padding:0;border-radius:50%}
 .empty{position:absolute;inset:0;display:grid;place-items:center;color:#c7c9d1;font-size:14.5px;text-align:center;padding:24px;line-height:1.6;background:linear-gradient(160deg,#1b2a4a,#2a2560)}
 [hidden]{display:none!important}
-.zoomBox{position:fixed;z-index:24;right:14px;top:calc(var(--safe-t) + 256px);display:none;flex-direction:column;border-radius:16px;overflow:hidden;padding:0}
+.zoomBox{position:fixed;z-index:24;left:12px;top:calc(var(--safe-t) + 64px);display:none;flex-direction:column;border-radius:16px;overflow:hidden;padding:0}
 .zoomBox button{width:44px;min-height:44px;padding:0;border:0;border-radius:0;background:transparent;font-size:22px;font-weight:500}
 .zoomBox button+button{border-top:1px solid var(--line)}
 .zoomBox button:disabled{opacity:.3}
+.locBtn svg{width:22px;height:22px}
+.locBtn.on{color:#fff;background:var(--grad)!important}
 .panoFab{position:fixed;z-index:24;right:14px;top:calc(var(--safe-t) + 200px);border-radius:999px;min-height:44px;display:none}
 
 /* 지도 위 버튼 · 마커 */
@@ -238,7 +254,7 @@ button.linkish{background:transparent;border-color:transparent;color:var(--mute)
   </div>
 </div>
 <button class="panoFab glass" id="panoOpen" data-ic="camera">로드뷰</button>
-<div class="zoomBox glass" id="zoomBox"><button type="button" id="zIn" aria-label="지도 확대">＋</button><button type="button" id="zOut" aria-label="지도 축소">－</button></div>
+<div class="zoomBox glass" id="zoomBox"><button type="button" id="zIn" aria-label="지도 확대">＋</button><button type="button" id="zOut" aria-label="지도 축소">－</button><button type="button" class="locBtn" aria-label="내 위치 실시간 추적" title="내 위치 실시간 추적"></button></div>
 
 <aside class="panel glass" id="panel">
   <div class="grab" id="grab">
@@ -247,6 +263,7 @@ button.linkish{background:transparent;border-color:transparent;color:var(--mute)
       <div><h1>촬영 로케이션 맵</h1><p id="sum">일정을 불러오는 중…</p></div>
       <button class="icon key" id="btnKey" data-ic="key" title="지도 API 키" aria-label="지도 API 키"></button>
     </div>
+    <div class="live" id="live" hidden></div>
     <div class="searchBox">
       <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
       <input id="search" placeholder="장소·주소 검색" autocomplete="off" aria-label="장소 검색" enterkeyhint="search">
@@ -336,6 +353,7 @@ button.linkish{background:transparent;border-color:transparent;color:var(--mute)
 <script>
 /* ---------- 아이콘 (선 아이콘, currentColor) ---------- */
 const ICON = {
+  locate:'<circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5"/>',
   up:'<path d="M6 15l6-6 6 6"/>',
   down:'<path d="M6 9l6 6 6-6"/>',
   order:'<path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/>',
@@ -452,7 +470,7 @@ function renderList(){
       s._n = ++n;
       html += `<div class="stop${s.id===selId?' sel':''}${i===0?' first':''}${i===d.stops.length-1?' last':''}" style="--c:${d.color}" data-id="${esc(s.id)}" tabindex="0">
         <div class="num">${n}</div>
-        <div><div class="t">${esc(s.time || '시간 미정')}</div><div class="n">${esc(s.title)}</div>
+        <div><div class="t">${esc(s.time || '시간 미정')}${myPos && hasPos(s) ? `<span class="dist" data-id="${esc(s.id)}"> · 지금 위치에서 ${fmtKm(distKm(myPos, s))}</span>` : ''}</div><div class="n">${esc(s.title)}</div>
         ${s.scene || s.address ? `<div class="s">${esc(s.scene)}${s.scene&&s.address?' · ':''}${esc(s.address)}</div>` : ''}
         ${s.parking ? `<div class="pk">${ic('parking')}${esc(s.parking)}</div>` : ''}
         ${hasPos(s) ? '' : `<div class="nopos">${ic('pin')}${s.address && geoErr ? '주소로 위치를 못 찾음 · 눌러서 원인 보기' : '위치 지정 필요 · 눌러서 검색'}</div>`}</div>
@@ -554,6 +572,11 @@ function initMap(){
   nearCtl.setMap(map);
   const nearEl = nearCtl.getElement(); const nearBtn = nearEl.querySelector ? (nearEl.querySelector('button') || nearEl) : nearEl[0];
   nearBtn.addEventListener('click', () => showAllNearby(!allNear.on, nearBtn));
+  if(!mob){
+    const locCtl = new naver.maps.CustomControl(`<button class="mapBtn locBtn" title="내 위치 실시간 추적" aria-label="내 위치 실시간 추적"></button>`, { position: naver.maps.Position.RIGHT_CENTER });
+    locCtl.setMap(map);
+  }
+  setTimeout(() => document.querySelectorAll('.locBtn').forEach(b => { if(!b._wired){ b._wired = 1; b.innerHTML = ic('locate') + (b.classList.contains('mapBtn') ? '내 위치' : ''); b.onclick = toggleTrack; } }), 0);
   streetLayer = new naver.maps.StreetLayer();
   naver.maps.Event.addListener(map, 'click', e => onMapClick(e.coord));
   drawMarkers();
@@ -719,9 +742,71 @@ function startRouteAnim(){
   routeRaf = requestAnimationFrame(tick);
 }
 
+/* ---------- 실시간 내 위치 → 목적지 거리·도착 예상 ---------- */
+let myPos = null, watchId = null, meMarker = null, meCircle = null, meLine = null, liveTimer = null, firstFix = false;
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const hhmm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0'); };
+function liveDest(){
+  const placed = sorted().filter(hasPos); if(!placed.length) return null;
+  const sel = placed.find(x => x.id === selId); if(sel) return sel;
+  const n = nowMin(); return placed.find(x => endMin(x.time) >= n) || placed[placed.length - 1];
+}
+function toggleTrack(){
+  if(watchId !== null){ stopTrack(); return; }
+  if(!navigator.geolocation){ toast('이 브라우저는 위치 정보를 지원하지 않습니다'); return; }
+  firstFix = true; document.querySelectorAll('.locBtn').forEach(b => b.classList.add('on'));
+  toast('현재 위치를 찾는 중… 위치 권한을 허용해 주세요', 4000);
+  watchId = navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy:true, maximumAge:5000, timeout:20000 });
+  liveTimer = setInterval(updateLive, 30000);
+}
+function stopTrack(){
+  if(watchId !== null) navigator.geolocation.clearWatch(watchId); watchId = null; clearInterval(liveTimer); myPos = null;
+  [meMarker, meCircle, meLine].forEach(o => o && o.setMap(null)); meMarker = meCircle = meLine = null;
+  document.querySelectorAll('.locBtn').forEach(b => b.classList.remove('on'));
+  $('#live').hidden = true; renderList(); if(isMobile()) setSheet(sheetState);
+}
+function onPos(p){
+  myPos = { lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy || 0 };
+  const ll = new naver.maps.LatLng(myPos.lat, myPos.lng);
+  if(!meMarker){
+    meMarker = new naver.maps.Marker({ map, position:ll, zIndex:500, clickable:false, icon:{ content:'<div class="me"></div>', anchor:new naver.maps.Point(12,12) } });
+    meCircle = new naver.maps.Circle({ map, center:ll, radius:myPos.acc, strokeOpacity:0, fillColor:'#0a84ff', fillOpacity:.12, clickable:false });
+  } else { meMarker.setPosition(ll); meCircle.setCenter(ll); meCircle.setRadius(myPos.acc); }
+  const first = firstFix; firstFix = false;
+  updateLive();
+  if(first){ renderList(); focusOn(ll, 14); }
+}
+function onPosErr(e){
+  const m = { 1:'위치 권한이 꺼져 있습니다. 아이폰: 설정 → 개인정보 보호 → 위치 서비스 → Safari 웹 사이트 → “앱을 사용하는 동안”으로 바꿔 주세요',
+    2:'현재 위치를 확인할 수 없습니다. 실외나 창가에서 다시 시도해 주세요', 3:'위치 확인이 오래 걸리고 있습니다. 잠시 뒤 다시 시도해 주세요' };
+  toast(m[e.code] || '위치를 가져오지 못했습니다', 9000);
+  if(e.code === 1) stopTrack();
+}
+function updateLive(){
+  if(!myPos || !map) return;
+  const d = liveDest(), box = $('#live');
+  document.querySelectorAll('.stop .dist').forEach(el => { const s = stops.find(x => x.id === el.dataset.id); if(s && hasPos(s)) el.textContent = ' · 지금 위치에서 ' + fmtKm(distKm(myPos, s)); });
+  if(!d){ box.hidden = true; return; }
+  const dv = drive(myPos, d), straight = distKm(myPos, d), arrive = nowMin() + dv.min, start = startMin(d.time);
+  const near = straight < 0.15;
+  // 촬영 당일처럼 일정 시간과 가까울 때만 늦음/여유를 보여 준다 (다른 날·밤에는 의미가 없으므로 생략)
+  const diff = start < 9999 && Math.abs(start - arrive) <= 180 ? start - arrive : null;
+  const status = near ? '<span class="ok">도착</span>' : diff === null ? '' : diff >= 0 ? `<span class="ok">여유 ${diff}분</span>` : `<span class="late">${-diff}분 늦음</span>`;
+  box.innerHTML = `<span class="dot"></span>
+    <div class="l1">${d.id === selId ? '선택한 목적지' : '다음 목적지'} · <b>${d._n || ''}. ${esc(d.title)}</b>${d.time ? ' (' + esc(d.time) + ')' : ''}</div>
+    <div class="go"><a href="${routeUrl({ title:'내 위치', lat:myPos.lat, lng:myPos.lng }, d)}" target="_blank" rel="noopener">길찾기</a><button type="button" id="liveStop">끄기</button></div>
+    <div class="l2">${near ? '목적지 근처' : `${fmtKm(straight)} · 차량 약 ${dv.min}분 · ${hhmm(arrive)} 도착`} ${status}</div>`;
+  $('#liveStop').onclick = stopTrack;
+  const wasHidden = box.hidden; box.hidden = false;
+  if(wasHidden && isMobile()) setSheet(sheetState);
+  const path = [new naver.maps.LatLng(myPos.lat, myPos.lng), new naver.maps.LatLng(d.lat, d.lng)];
+  if(!meLine) meLine = new naver.maps.Polyline({ map, path, strokeColor:'#0a84ff', strokeOpacity:.8, strokeWeight:3, strokeStyle:'shortdash', zIndex:39, clickable:false });
+  else meLine.setPath(path);
+}
+
 function select(id, pan){
   const s = stops.find(x => x.id === id); if(!s) return;
-  selId = id; renderList(); drawMarkers();
+  selId = id; renderList(); drawMarkers(); updateLive();
   if(!hasPos(s)){ startAssign(s); return; }
   assignFor = null;
   const pos = new naver.maps.LatLng(s.lat, s.lng);
@@ -1088,7 +1173,7 @@ function setSheet(st){
 {
   const grab = $('#grab'), panel = $('#panel'); let y0 = 0, h0 = 0, t0 = 0, moved = false, drag = false;
   grab.addEventListener('pointerdown', e => {
-    if(!isMobile() || e.target.closest('input,button,.results')) return;
+    if(!isMobile() || e.target.closest('input,button,a,.results')) return;
     drag = true; moved = false; y0 = e.clientY; h0 = panel.offsetHeight; t0 = performance.now(); panel.classList.add('dragging'); grab.setPointerCapture(e.pointerId);
   });
   grab.addEventListener('pointermove', e => {
