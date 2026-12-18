@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="로케이션 맵">
 <title>촬영 로케이션 맵 · 네이버 로드뷰</title>
 
 <meta name="theme-color" content="#0a84ff">
@@ -145,6 +148,11 @@ html,body{touch-action:manipulation;overscroll-behavior:none}
 .cap svg.i{color:var(--g1);width:16px;height:16px}
 .panoWin .x{position:absolute;z-index:41;right:10px;top:10px;width:40px;min-height:40px;padding:0;border-radius:50%}
 .empty{position:absolute;inset:0;display:grid;place-items:center;color:#c7c9d1;font-size:14.5px;text-align:center;padding:24px;line-height:1.6;background:linear-gradient(160deg,#1b2a4a,#2a2560)}
+[hidden]{display:none!important}
+.zoomBox{position:fixed;z-index:24;right:14px;top:calc(var(--safe-t) + 208px);display:none;flex-direction:column;border-radius:16px;overflow:hidden;padding:0}
+.zoomBox button{width:44px;min-height:44px;padding:0;border:0;border-radius:0;background:transparent;font-size:22px;font-weight:500}
+.zoomBox button+button{border-top:1px solid var(--line)}
+.zoomBox button:disabled{opacity:.3}
 .panoFab{position:fixed;z-index:24;right:14px;top:calc(var(--safe-t) + 152px);border-radius:999px;min-height:44px;display:none}
 
 /* 지도 위 버튼 · 마커 */
@@ -197,6 +205,9 @@ button.linkish{background:transparent;border-color:transparent;color:var(--mute)
 @media (max-width:860px){
   .panoFab{display:inline-flex}
   .panoWin.open ~ .panoFab,body[data-sheet=full] .panoFab{display:none}
+  .zoomBox{display:flex}
+  .panoWin.open ~ .zoomBox{top:calc(var(--safe-t) + min(44dvh,420px) + 24px)}
+  body[data-sheet=full] .zoomBox{display:none}
 }
 @media (prefers-reduced-motion: reduce){.comet::after{animation:none}.panel,.toast{transition:none}button:active{transform:none}}
 @media print{.tools,.searchBox,.banner,.acts,.mapBtn,.hud .row,.hud .acts2{display:none}}
@@ -215,6 +226,7 @@ button.linkish{background:transparent;border-color:transparent;color:var(--mute)
   </div>
 </div>
 <button class="panoFab glass" id="panoOpen" data-ic="camera">로드뷰</button>
+<div class="zoomBox glass" id="zoomBox"><button type="button" id="zIn" aria-label="지도 확대">＋</button><button type="button" id="zOut" aria-label="지도 축소">－</button></div>
 
 <aside class="panel glass" id="panel">
   <div class="grab" id="grab">
@@ -506,10 +518,15 @@ function kakaoHelp(){
 function initMap(){
   const first = sorted().find(hasPos);
   const P = naver.maps.Position, mob = isMobile();
-  map = new naver.maps.Map('map', { center: first ? new naver.maps.LatLng(first.lat, first.lng) : new naver.maps.LatLng(37.5666, 126.9784), zoom: 15,
+  map = new naver.maps.Map('map', { center: first ? new naver.maps.LatLng(first.lat, first.lng) : new naver.maps.LatLng(37.5666, 126.9784), zoom: 15, minZoom: 7, maxZoom: 21,
     scaleControl: !mob, logoControlOptions: { position: mob ? P.TOP_LEFT : P.BOTTOM_RIGHT }, mapDataControlOptions: { position: mob ? P.TOP_LEFT : P.BOTTOM_RIGHT },
     mapTypeControl: true, mapTypeControlOptions: { style: naver.maps.MapTypeControlStyle.BUTTON, position: P.TOP_RIGHT },
     zoomControl: !mob, zoomControlOptions: { style: naver.maps.ZoomControlStyle.SMALL, position: P.RIGHT_CENTER } });
+  // 모바일 확대·축소 버튼 (네이버 기본 버튼은 아래 패널에 가려지므로 직접 둔다)
+  const zSync = () => { const z = map.getZoom(); $('#zIn').disabled = z >= 21; $('#zOut').disabled = z <= 7; };
+  $('#zIn').onclick = () => { map.setZoom(Math.min(21, map.getZoom() + 1), true); };
+  $('#zOut').onclick = () => { map.setZoom(Math.max(7, map.getZoom() - 1), true); };
+  naver.maps.Event.addListener(map, 'zoom_changed', zSync); zSync();
   // 로드뷰 길 버튼을 네이버 지도 컨트롤로 등록 → 일반/위성 버튼 아래에 겹치지 않게 쌓임
   const streetCtl = new naver.maps.CustomControl(`<button class="mapBtn" title="로드뷰가 있는 길을 파란 선으로 표시">${ic('road')}로드뷰 길</button>`, { position: naver.maps.Position.TOP_RIGHT });
   streetCtl.setMap(map);
@@ -563,7 +580,7 @@ const isMobile = () => matchMedia('(max-width:860px)').matches;
 let lastPano = null;
 const panoVisible = () => isMobile() ? $('#panoWin').classList.contains('open') : !$('#panoWin').classList.contains('min');
 function openPano(){
-  const w = $('#panoWin'); if(isMobile()){ w.classList.add('open'); setSheet('peek'); } else w.classList.remove('min');
+  const w = $('#panoWin'); if(isMobile()){ if(!w.classList.contains('open') && !uiStack.includes('pano')) uiPush('pano'); w.classList.add('open'); setSheet('peek'); } else w.classList.remove('min');
   if(lastPano){ pano = null; $('#pano').innerHTML = ''; ensurePano(lastPano.pos, lastPano.pov); }
 }
 // iOS Safari: 두 손가락 확대가 지도 대신 페이지 전체를 키우지 않도록 막는다 (지도·로드뷰는 자체 제스처로 확대)
@@ -571,16 +588,31 @@ function openPano(){
 function panoResize(){ if(!pano) return; const el = $('#pano');
   requestAnimationFrame(() => { try{ pano.setSize ? pano.setSize(new naver.maps.Size(el.clientWidth, el.clientHeight)) : window.dispatchEvent(new Event('resize')); }catch(e){} }); }
 function setPanoBig(on){
-  const w = $('#panoWin'), b = $('#panoBig'); w.classList.toggle('isBig', on);
+  const w = $('#panoWin'), b = $('#panoBig'); if(w.classList.contains('isBig') === on) return; w.classList.toggle('isBig', on);
   b.innerHTML = ic(on ? 'shrink' : 'expand'); b.title = b.ariaLabel = on ? '작게 보기' : '로드뷰 크게 보기';
   // 크기가 바뀐 뒤 로드뷰를 현재 위치·시선 그대로 다시 만들어 새 크기를 꽉 채운다
   requestAnimationFrame(() => { if(!lastPano || !panoVisible()) return;
     const pov = (pano && pano.getPov && pano.getPov()) || lastPano.pov, pos = (pano && pano.getPosition && pano.getPosition()) || lastPano.pos;
     pano = null; $('#pano').innerHTML = ''; ensurePano(pos, pov); });
 }
-$('#panoBig').onclick = () => { const on = !$('#panoWin').classList.contains('isBig'); if(on && !panoVisible()) openPano(); setPanoBig(on); };
-document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('#panoWin').classList.contains('isBig')) setPanoBig(false); });
-function closePano(){ setPanoBig(false); const w = $('#panoWin'); if(isMobile()) w.classList.remove('open'); else w.classList.add('min'); }
+// 뒤로 가기(아이폰 스와이프·안드로이드 뒤로 버튼)로 크게 보기 → 작게 → 로드뷰 닫기 순서로 되돌린다
+const uiStack = [];
+history.replaceState({ ...(history.state || {}), uiDepth: 0 }, '');
+function uiPush(name){ uiStack.push(name); history.pushState({ uiDepth: uiStack.length }, ''); }
+function uiClose(name){ const i = uiStack.lastIndexOf(name); if(i < 0) return false; history.go(-(uiStack.length - i)); return true; }
+window.addEventListener('popstate', e => {
+  const d = (e.state && e.state.uiDepth) || 0;
+  while(uiStack.length > d){ const u = uiStack.pop(); if(u === 'big') setPanoBig(false); else if(u === 'pano') closePanoRaw(); }
+});
+const isBigNow = () => $('#panoWin').classList.contains('isBig');
+$('#panoBig').onclick = () => {
+  if(isBigNow()){ if(!uiClose('big')) setPanoBig(false); return; }
+  if(!panoVisible()) openPano();
+  setPanoBig(true); uiPush('big');
+};
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && isBigNow()){ if(!uiClose('big')) setPanoBig(false); } });
+function closePanoRaw(){ setPanoBig(false); const w = $('#panoWin'); if(isMobile()) w.classList.remove('open'); else w.classList.add('min'); }
+function closePano(){ closePanoRaw(); uiStack.includes('pano') ? uiClose('pano') : uiClose('big'); }
 $('#panoOpen').onclick = openPano;
 $('#panoClose').onclick = closePano;
 function ensurePano(pos, pov){
@@ -588,7 +620,8 @@ function ensurePano(pos, pov){
   if(!window.naver || !panoVisible()) return;
   $('#panoEmpty').style.display = 'none';
   if(!pano){
-    pano = new naver.maps.Panorama('pano', { position: pos, pov: pov || {pan:0, tilt:0, fov:100}, aroundControl: true, flightSpot: true });
+    pano = new naver.maps.Panorama('pano', { position: pos, pov: pov || {pan:0, tilt:0, fov:100}, aroundControl: true, flightSpot: true,
+      zoomControl: true, zoomControlOptions: { position: naver.maps.Position.RIGHT_BOTTOM, style: naver.maps.ZoomControlStyle.SMALL } });
     naver.maps.Event.addListener(pano, 'pano_status', st => { if(st !== 'OK') toast('이 위치 근처엔 로드뷰가 없습니다. 파란 길 위를 눌러보세요'); });
     naver.maps.Event.addListener(pano, 'pano_changed', () => { // 로드뷰 안에서 이동하면 지도 위 표시도 따라감
       const p = pano.getPosition(); if(p && !selId){ setTemp(p); }
