@@ -431,12 +431,25 @@ async function loadData(){
   sharedSig = sig(shared); loadedSig = sharedSig;
   let draft = null; try{ draft = JSON.parse(localStorage.getItem(STORE)); }catch(e){}
   if(draft && Array.isArray(draft.stops) && draft.base !== sharedSig){
-    // 공용 일정이 그 사이 바뀌었으면, 내 수정은 지키면서 새로 생긴 장소·주소·좌표를 가져온다
-    draft.stops.forEach(d => { const sh = shared.find(x => x.id === d.id); if(!sh) return;
-      if(!d.address && sh.address) d.address = sh.address;
-      if(!hasPos(d) && hasPos(sh)){ d.lat = sh.lat; d.lng = sh.lng; } });
+    // 공용 일정이 그 사이 바뀌었으면 합친다:
+    //  - 이 기기에서 고치지 않은 칸은 최신 공용 내용으로 (메모·시간·주소 등 모든 칸)
+    //  - 이 기기에서 고친 칸만 내 수정으로 남긴다
+    //  (예전 저장본처럼 고치기 전 내용이 없으면, 내 쪽이 비어 있는 칸만 공용 내용으로 채운다)
+    const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
+    const empty = v => v === '' || v === null || v === undefined;
+    const baseArr = Array.isArray(draft.baseData) ? draft.baseData : null;
+    draft.stops = draft.stops.filter(d => {
+      const sh = shared.find(x => x.id === d.id), bs = baseArr && baseArr.find(x => x.id === d.id);
+      if(!sh) return !(bs && Object.keys(bs).every(k => same(bs[k], d[k]))); // 다른 사람이 지운 일정은, 내가 손대지 않았다면 같이 지운다
+      new Set([...Object.keys(sh), ...Object.keys(d)]).forEach(k => {
+        if(k === 'id') return;
+        if(bs ? same(d[k], bs[k]) : (empty(d[k]) && !empty(sh[k]))) d[k] = sh[k];
+      });
+      return true;
+    });
     shared.forEach(sh => { if(!draft.stops.some(d => d.id === sh.id)) draft.stops.push(JSON.parse(JSON.stringify(sh))); });
-    draft.base = sharedSig; try{ localStorage.setItem(STORE, JSON.stringify(draft)); }catch(e){}
+    draft.base = sharedSig; draft.baseData = clean(shared);
+    try{ localStorage.setItem(STORE, JSON.stringify(draft)); }catch(e){}
   }
   if(draft && Array.isArray(draft.stops) && sig(draft.stops) !== sharedSig){ stops = draft.stops; updateBanner(); }
   else { stops = JSON.parse(JSON.stringify(shared)); localStorage.removeItem(STORE); updateBanner(); }
@@ -451,7 +464,7 @@ function updateBanner(stale){
   $('#bnReset').onclick = () => { if(!confirm('내 수정 내용을 버리고 공용 일정으로 되돌릴까요?')) return;
     localStorage.removeItem(STORE); stops = JSON.parse(JSON.stringify(shared)); selId = null; $('#hud').style.display='none'; updateBanner(); renderList(); drawMarkers(); };
 }
-function save(){ localStorage.setItem(STORE, JSON.stringify({ base: sharedSig, stops: clean(stops) })); updateBanner(); }
+function save(){ localStorage.setItem(STORE, JSON.stringify({ base: sharedSig, baseData: clean(shared), stops: clean(stops) })); updateBanner(); }
 function toast(msg, ms=2200){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),ms); }
 const startMin = t => { const m = String(t||'').match(/(\d{1,2}):(\d{2})/); return m ? (+m[1])*60 + (+m[2]) : 9999; };
 const endMin = t => { const m = String(t||'').match(/(\d{1,2}):(\d{2})\D+(\d{1,2}):(\d{2})/); return m ? (+m[3])*60 + (+m[4]) : startMin(t); };
