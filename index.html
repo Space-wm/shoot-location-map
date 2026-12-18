@@ -111,6 +111,15 @@ label{font-size:13px;color:var(--mute);display:block;margin:10px 0 4px}
 .acts button{width:40px;min-height:40px;padding:0;color:var(--mute);border-color:transparent;background:transparent;border-radius:50%}
 .acts button:hover{color:var(--ink);background:var(--chip)}
 .acts .del:hover{color:var(--warn)}
+.listHead{display:flex;justify-content:flex-end;margin:0 6px 4px}
+.listHead button{min-height:36px;padding:0 14px;font-size:13.5px;border-radius:999px}
+.listHead button.on{background:var(--grad);color:#fff;border-color:transparent}
+.acts .mv{color:var(--g1)}
+.acts .mv:disabled{opacity:.25}
+.reordering .stop{cursor:default}
+.stop.moved{animation:moved .6s ease}
+@keyframes moved{from{background:var(--soft)}to{background:transparent}}
+@media (prefers-reduced-motion:reduce){.stop.moved{animation:none}}
 .gap{position:relative;font-size:12.5px;color:var(--mute);padding:2px 16px 2px 64px;margin:0 6px}
 .gap .car{display:inline-flex;align-items:center;gap:4px;font-weight:700;color:var(--ink)}
 .gap .car svg{width:15px;height:15px}
@@ -282,6 +291,9 @@ dialog::backdrop{background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(6px);ba
 <script>
 /* ---------- 아이콘 (선 아이콘, currentColor) ---------- */
 const ICON = {
+  up:'<path d="M6 15l6-6 6 6"/>',
+  down:'<path d="M6 9l6 6 6-6"/>',
+  order:'<path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/>',
   expand:'<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
   shrink:'<path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/>',
   car:'<path d="M5 16V11l2-5h10l2 5v5"/><path d="M3 16h18v3H3z"/><circle cx="7.5" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/>',
@@ -398,9 +410,13 @@ function renderList(){
         <div><div class="t">${esc(s.time || '시간 미정')}</div><div class="n">${esc(s.title)}</div>
         ${s.scene || s.address ? `<div class="s">${esc(s.scene)}${s.scene&&s.address?' · ':''}${esc(s.address)}</div>` : ''}
         ${hasPos(s) ? '' : `<div class="nopos">${ic('pin')}${s.address && geoErr ? '주소로 위치를 못 찾음 · 눌러서 원인 보기' : '위치 지정 필요 · 눌러서 검색'}</div>`}</div>
-        <div class="acts"><button class="edit" title="편집" aria-label="${esc(s.title)} 편집">${ic('edit')}</button><button class="del" title="삭제" aria-label="${esc(s.title)} 삭제">${ic('trash')}</button></div></div>`;
+        <div class="acts">${reorder
+          ? `<button class="mv" data-dir="-1" title="위로" aria-label="${esc(s.title)} 위로" ${i===0?'disabled':''}>${ic('up')}</button><button class="mv" data-dir="1" title="아래로" aria-label="${esc(s.title)} 아래로" ${i===d.stops.length-1?'disabled':''}>${ic('down')}</button>`
+          : `<button class="edit" title="편집" aria-label="${esc(s.title)} 편집">${ic('edit')}</button><button class="del" title="삭제" aria-label="${esc(s.title)} 삭제">${ic('trash')}</button>`}</div></div>`;
     });
   });
+  if(stops.length > 1) html = `<div class="listHead"><button id="btnOrder" class="${reorder?'on':''}">${ic('order')}${reorder ? '순서 변경 완료' : '순서 변경'}</button></div>` + html;
+  el.classList.toggle('reordering', reorder);
   el.innerHTML = html || '<p class="empty-list">아직 일정이 없습니다. 위 검색창에서 장소를 찾거나 “지도에서 장소 추가”를 눌러 촬영 장소를 넣으세요.</p>';
   $('#sum').textContent = stops.length ? `${days.length}일 · ${stops.length}곳${totalKm ? ' · 총 이동 ' + fmtKm(totalKm) : ''}` : '일정 없음';
   el.querySelectorAll('.stop').forEach(d => {
@@ -408,8 +424,25 @@ function renderList(){
     d.onkeydown = e => { if(e.key === 'Enter' && e.target === d) select(d.dataset.id, true); };
     d.ondblclick = () => openEdit(stops.find(s=>s.id===d.dataset.id));
   });
+  $('#btnOrder') && ($('#btnOrder').onclick = () => { reorder = !reorder; renderList();
+    if(reorder) toast('▲▼로 순서를 바꾸세요. 시간은 자리에 남고 장소만 바뀝니다', 3500); });
+  el.querySelectorAll('.stop .mv').forEach(b => b.onclick = e => { e.stopPropagation(); moveStop(b.closest('.stop').dataset.id, +b.dataset.dir); });
   el.querySelectorAll('.stop .edit').forEach(b => b.onclick = e => { e.stopPropagation(); openEdit(stops.find(s => s.id === b.closest('.stop').dataset.id)); });
   el.querySelectorAll('.stop .del').forEach(b => b.onclick = e => { e.stopPropagation(); deleteStop(stops.find(s => s.id === b.closest('.stop').dataset.id)); });
+}
+
+// 순서 바꾸기: 목록은 시간순이므로, 이웃한 두 장소의 시간을 맞바꾼다 (09:00·10:00 같은 시간표 자리는 그대로)
+let reorder = false;
+function moveStop(id, dir){
+  const s = stops.find(x => x.id === id); if(!s) return;
+  const g = dayGroups().find(d => d.day === (s.day||'')); const i = g.stops.indexOf(s), o = g.stops[i + dir]; if(!o) return;
+  if(startMin(s.time) === startMin(o.time)){
+    // 시간이 같거나 둘 다 없으면 1분 차이를 둬서 순서가 생기게 한다
+    const base = startMin(o.time) < 9999 ? startMin(o.time) : 9 * 60, t = Math.max(0, base + (dir < 0 ? -1 : 1));
+    s.time = String(Math.floor(t/60)).padStart(2,'0') + ':' + String(t%60).padStart(2,'0');
+  } else { const t = s.time; s.time = o.time; o.time = t; }
+  save(); renderList(); drawMarkers();
+  const el = document.querySelector(`.stop[data-id="${CSS.escape(id)}"]`); if(el){ el.classList.add('moved'); el.scrollIntoView({block:'nearest', behavior:'smooth'}); }
 }
 
 /* ---------- 지도 / 로드뷰 ---------- */
