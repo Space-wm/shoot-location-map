@@ -57,6 +57,7 @@ html,body{touch-action:manipulation;overscroll-behavior:none}
 .grab{flex:none;padding:8px 18px 6px;touch-action:none;cursor:grab}
 .grab .bar{width:40px;height:5px;border-radius:3px;background:color-mix(in srgb,var(--mute) 45%,transparent);margin:0 auto 10px}
 .titleRow{display:flex;align-items:center;gap:10px}
+.titleRow > div:first-child{flex:1;min-width:0}
 .live{margin:10px 0 2px;padding:10px 12px;border-radius:16px;background:var(--soft);display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center}
 .live .dot{grid-row:span 2;width:12px;height:12px;border-radius:50%;background:var(--g1);box-shadow:0 0 0 4px color-mix(in srgb,var(--g1) 25%,transparent);animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--g1) 10%,transparent)}}
@@ -70,8 +71,8 @@ html,body{touch-action:manipulation;overscroll-behavior:none}
 .live .go a{background:var(--grad);color:#fff}
 .stop .nt,.stop .ntMore{grid-column:2 / -1;justify-self:stretch}
 .stop .ntMore{justify-self:start}
-.stop .nt{margin-top:-4px;padding:7px 10px;border-radius:10px;background:light-dark(rgba(118,118,128,.09),rgba(118,118,128,.18));font-size:13px;line-height:1.55;white-space:pre-line;color:var(--ink);
-  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.stop .nt{margin-top:-4px;padding:7px 10px;border-radius:10px;background:light-dark(rgba(118,118,128,.09),rgba(118,118,128,.18));font-size:13px;line-height:1.55;white-space:pre-line;color:var(--ink);overflow:hidden}
+.stop .nt.clamp:not(.open){display:block;max-height:calc(1.55em * 3 + 14px);-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
 .stop .nt.open{display:block;-webkit-line-clamp:unset}
 .stop .ntMore{margin-top:-8px;min-height:30px;padding:0 4px;border:0;background:transparent;color:var(--g1);font-size:12.5px;font-weight:600}
 .stop .dist{color:var(--g1);font-weight:600}
@@ -84,8 +85,16 @@ html,body{touch-action:manipulation;overscroll-behavior:none}
 .searchBox svg.i{position:absolute;left:13px;top:13px;color:var(--mute);pointer-events:none}
 .searchBox input{padding-left:40px;height:46px;border-radius:14px;background:light-dark(rgba(118,118,128,.12),rgba(118,118,128,.24));border-color:transparent}
 .scroll{flex:1;overflow:auto;overscroll-behavior:contain;padding:2px 0 20px}
-.tools{display:flex;gap:8px;padding:8px 18px 4px}
-.tools .grow{flex:1 0 auto}
+.tools{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;padding:8px 18px 2px}
+.tools button{padding:0 8px;font-size:14px}
+.tools button.on{background:var(--grad);color:#fff;border-color:transparent}
+.tools2{display:flex;gap:4px;justify-content:flex-end;padding:2px 14px 6px}
+.tools2 button{min-height:34px;padding:0 10px;font-size:12.5px;border-color:transparent;background:transparent;color:var(--mute)}
+.tools2 button svg{width:15px;height:15px}
+body:not(.editing) .editOnly{display:none}
+.modeBtn{min-height:38px;padding:0 14px;border-radius:999px;font-size:14px;flex:none}
+.modeBtn svg{width:16px;height:16px}
+body.editing .modeBtn{background:var(--grad);color:#fff;border-color:transparent}
 .results{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--solid);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);max-height:46dvh;overflow:auto;z-index:200}
 .ritem{padding:11px 14px;border-top:1px solid var(--line);cursor:pointer;font-size:13.5px;line-height:1.45}
 .ritem:first-child{border-top:0}.ritem:hover{background:var(--soft)}
@@ -111,7 +120,7 @@ html,body{touch-action:manipulation;overscroll-behavior:none}
 .hud .chip{border-radius:999px}
 .hud .chip svg.i{color:var(--c)}
 .hud .chip.on{background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 55%,#fff));border-color:transparent;color:#fff}.hud .chip.on svg.i{color:#fff}
-.hud .acts2{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}
+.hud .acts2{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px;margin-top:12px}
 .hud .acts2 .wide{grid-column:span 2}
 .hud .acts2 button{min-height:52px;flex-direction:column;gap:2px;font-size:12.5px;border-radius:14px;padding:4px}
 .hud .acts2 button.primary{grid-column:span 4;flex-direction:row;font-size:14.5px;min-height:46px}
@@ -127,9 +136,11 @@ html,body{touch-action:manipulation;overscroll-behavior:none}
 .stop.sel{background:var(--soft)}
 .num{position:relative;z-index:1;width:34px;height:34px;border-radius:50%;background:var(--solid);border:3px solid var(--c);color:var(--ink);font-size:14px;font-weight:700;display:grid;place-items:center}
 .stop.sel .num{background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 55%,#fff));border-color:transparent;color:#fff}
-.t{font-size:13px;color:var(--mute);font-weight:600;font-variant-numeric:tabular-nums}
-.n{font-weight:650;font-size:16px;line-height:1.3;margin:1px 0 2px}
-.s{font-size:13.5px;color:var(--mute)}
+.t{font-size:15px;color:var(--c,var(--g1));font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.01em;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.t .tag{font-size:12px;font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--c,var(--g1)) 14%,transparent);padding:2px 8px;border-radius:999px;letter-spacing:0}
+.t .dist{font-size:12.5px}
+.n{font-weight:700;font-size:17px;line-height:1.3;margin:3px 0 2px}
+.s{font-size:13px;color:var(--mute)}
 .nopos{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--warn);font-weight:600;margin-top:4px}
 .nopos svg.i{width:15px;height:15px}
 .acts{display:flex;gap:2px;align-self:start}
@@ -175,7 +186,7 @@ html,body{touch-action:manipulation;overscroll-behavior:none}
 .zoomBox button:disabled{opacity:.3}
 .locBtn svg{width:22px;height:22px}
 .locBtn.on{color:#fff;background:var(--grad)!important}
-.panoFab{position:fixed;z-index:24;right:14px;top:calc(var(--safe-t) + 200px);border-radius:999px;min-height:44px;display:none}
+.panoFab{position:fixed;z-index:24;right:14px;top:calc(var(--safe-t) + 180px);border-radius:999px;min-height:44px;display:none}
 
 /* 지도 위 버튼 · 마커 */
 .mapBtn{margin:8px 10px 0 0;min-height:40px;font-size:13px;border-radius:999px;background:rgba(255,255,255,.72);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);color:#111216;border:1px solid rgba(255,255,255,.9);box-shadow:0 4px 14px rgba(0,0,0,.15)}
@@ -237,6 +248,8 @@ button.linkish{background:transparent;border-color:transparent;color:var(--mute)
   .toast{top:auto;bottom:24px}
 }
 @media (max-width:860px){
+  .mapBtn{min-height:36px;padding:0 12px;font-size:12.5px;margin:6px 8px 0 0}
+  .mapBtn svg{width:15px;height:15px}
   .panoFab{display:inline-flex}
   .panoWin.open ~ .panoFab,body[data-sheet=full] .panoFab{display:none}
   .zoomBox{display:flex}
@@ -250,7 +263,7 @@ button.linkish{background:transparent;border-color:transparent;color:var(--mute)
 <body>
 <div class="mapWrap"><div id="map"></div></div>
 
-<div class="panoWin glass" id="panoWin">
+<div class="panoWin glass min" id="panoWin">
   <div class="inner">
     <div id="pano"></div>
     <div class="empty" id="panoEmpty">로드뷰<br><small>지도를 누르거나 타임테이블의 장소를 고르면 여기에 열립니다</small></div>
@@ -267,7 +280,7 @@ button.linkish{background:transparent;border-color:transparent;color:var(--mute)
     <div class="bar"></div>
     <div class="titleRow">
       <div><h1>촬영 로케이션 맵</h1><p id="sum">일정을 불러오는 중…</p></div>
-      <button class="icon key" id="btnKey" data-ic="key" title="지도 API 키" aria-label="지도 API 키"></button>
+      <button class="modeBtn" id="btnMode" data-ic="edit" aria-pressed="false">편집</button>
     </div>
     <div class="live" id="live" hidden></div>
     <div class="searchBox">
@@ -277,11 +290,15 @@ button.linkish{background:transparent;border-color:transparent;color:var(--mute)
     </div>
   </div>
   <div class="scroll" id="scroll">
-    <div class="tools">
-      <button class="primary grow" id="btnAdd" data-ic="plus" title="지도에서 위치를 눌러 추가">장소 추가</button>
+    <div class="tools editOnly">
+      <button class="primary" id="btnAdd" data-ic="plus" title="지도에서 위치를 눌러 추가">장소 추가</button>
+      <button id="btnOrder" data-ic="order">순서 변경</button>
       <button id="btnShare" data-ic="share">공용 반영</button>
-      <button class="icon" id="btnExport" data-ic="download" title="stops.json 내려받기" aria-label="stops.json 내려받기"></button>
-      <button class="icon" id="btnImport" data-ic="upload" title="JSON 불러오기" aria-label="JSON 불러오기"></button>
+    </div>
+    <div class="tools2 editOnly">
+      <button id="btnExport" data-ic="download" title="stops.json 내려받기">내려받기</button>
+      <button id="btnImport" data-ic="upload" title="JSON 불러오기">불러오기</button>
+      <button id="btnKey" data-ic="key" title="지도 API 키">API 키</button>
     </div>
     <div class="banner" id="banner" style="display:none"></div>
     <section class="hud" id="hud" style="display:none" aria-live="polite"></section>
@@ -359,6 +376,7 @@ button.linkish{background:transparent;border-color:transparent;color:var(--mute)
 <script>
 /* ---------- 아이콘 (선 아이콘, currentColor) ---------- */
 const ICON = {
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   locate:'<circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5"/>',
   up:'<path d="M6 15l6-6 6 6"/>',
   down:'<path d="M6 9l6 6 6-6"/>',
@@ -465,6 +483,9 @@ function routeUrl(a, b){
 }
 const fmtKm = km => km < 1 ? Math.round(km*1000) + 'm' : km.toFixed(1) + 'km';
 const openNotes = new Set();
+const longNote = t => t.trim().split('\n').length > 3 || t.trim().length > 120;
+// 목록에서는 주소 앞의 시·도를 줄여 짧게 보여 준다
+const shortAddr = a => String(a).replace(/^(서울특별시|서울시|서울|경기도|경기|인천광역시|인천)\s+/, '');
 function renderList(){
   const el = $('#list'), days = dayGroups(); let html = '', n = 0, totalKm = 0;
   days.forEach(d => {
@@ -477,16 +498,15 @@ function renderList(){
       s._n = ++n;
       html += `<div class="stop${s.id===selId?' sel':''}${i===0?' first':''}${i===d.stops.length-1?' last':''}" style="--c:${d.color}" data-id="${esc(s.id)}" tabindex="0">
         <div class="num">${n}</div>
-        <div><div class="t">${esc(s.time || '시간 미정')}${myPos && hasPos(s) ? `<span class="dist" data-id="${esc(s.id)}"> · 지금 위치에서 ${fmtKm(distKm(myPos, s))}</span>` : ''}</div><div class="n">${esc(s.title)}</div>
-        ${s.scene || s.address ? `<div class="s">${esc(s.scene)}${s.scene&&s.address?' · ':''}${esc(s.address)}</div>` : ''}
+        <div><div class="t">${esc(s.time || '시간 미정')}${s.scene ? `<span class="tag">${esc(s.scene)}</span>` : ''}${myPos && hasPos(s) ? `<span class="dist" data-id="${esc(s.id)}"> · 지금 위치에서 ${fmtKm(distKm(myPos, s))}</span>` : ''}</div><div class="n">${esc(s.title)}</div>
+        ${s.address ? `<div class="s">${esc(shortAddr(s.address))}</div>` : ''}
         ${s.parking ? `<div class="pk">${ic('parking')}${esc(s.parking)}</div>` : ''}
         ${hasPos(s) ? '' : `<div class="nopos">${ic('pin')}${s.address && geoErr ? '주소로 위치를 못 찾음 · 눌러서 원인 보기' : '위치 지정 필요 · 눌러서 검색'}</div>`}</div>
-        <div class="acts">${reorder
+        <div class="acts editOnly">${reorder
           ? `<button class="mv" data-dir="-1" title="위로" aria-label="${esc(s.title)} 위로" ${i===0?'disabled':''}>${ic('up')}</button><button class="mv" data-dir="1" title="아래로" aria-label="${esc(s.title)} 아래로" ${i===d.stops.length-1?'disabled':''}>${ic('down')}</button>`
-          : `<button class="edit" title="편집" aria-label="${esc(s.title)} 편집">${ic('edit')}</button><button class="del" title="삭제" aria-label="${esc(s.title)} 삭제">${ic('trash')}</button>`}</div>${s.notes ? `<div class="nt${openNotes.has(s.id) ? ' open' : ''}">${esc(s.notes.trim())}</div>${s.notes.trim().split('\n').length > 3 || s.notes.length > 120 ? `<button type="button" class="ntMore" data-id="${esc(s.id)}">${openNotes.has(s.id) ? '메모 접기' : '메모 전체 보기'}</button>` : ''}` : ''}</div>`;
+          : `<button class="edit" title="편집" aria-label="${esc(s.title)} 편집">${ic('edit')}</button><button class="del" title="삭제" aria-label="${esc(s.title)} 삭제">${ic('trash')}</button>`}</div>${s.notes ? `<div class="nt${longNote(s.notes) ? ' clamp' : ''}${openNotes.has(s.id) ? ' open' : ''}">${esc(s.notes.trim())}</div>${longNote(s.notes) ? `<button type="button" class="ntMore" data-id="${esc(s.id)}">${openNotes.has(s.id) ? '메모 접기' : '메모 전체 보기'}</button>` : ''}` : ''}</div>`;
     });
   });
-  if(stops.length > 1) html = `<div class="listHead"><button id="btnOrder" class="${reorder?'on':''}">${ic('order')}${reorder ? '순서 변경 완료' : '순서 변경'}</button></div>` + html;
   el.classList.toggle('reordering', reorder);
   el.innerHTML = html || '<p class="empty-list">아직 일정이 없습니다. 위 검색창에서 장소를 찾거나 “지도에서 장소 추가”를 눌러 촬영 장소를 넣으세요.</p>';
   $('#sum').textContent = stops.length ? `${days.length}일 · ${stops.length}곳${totalKm ? ' · 총 이동 ' + fmtKm(totalKm) : ''}` : '일정 없음';
@@ -495,8 +515,6 @@ function renderList(){
     d.onkeydown = e => { if(e.key === 'Enter' && e.target === d) select(d.dataset.id, true); };
     d.ondblclick = () => openEdit(stops.find(s=>s.id===d.dataset.id));
   });
-  $('#btnOrder') && ($('#btnOrder').onclick = () => { reorder = !reorder; renderList();
-    if(reorder) toast('▲▼로 순서를 바꾸세요. 시간은 자리에 남고 장소만 바뀝니다', 3500); });
   el.querySelectorAll('.stop .ntMore').forEach(b => b.onclick = e => { e.stopPropagation();
     const id = b.dataset.id, open = !openNotes.has(id); open ? openNotes.add(id) : openNotes.delete(id);
     b.previousElementSibling.classList.toggle('open', open); b.textContent = open ? '메모 접기' : '메모 전체 보기'; });
@@ -574,7 +592,7 @@ function initMap(){
   streetCtl.setMap(map);
   const streetEl = streetCtl.getElement(); const streetBtn = streetEl.querySelector ? (streetEl.querySelector('button') || streetEl) : streetEl[0];
   streetBtn.addEventListener('click', () => { const on = !streetLayer.getMap(); streetLayer.setMap(on ? map : null); streetBtn.classList.toggle('on', on); });
-  const animCtl = new naver.maps.CustomControl(`<button class="mapBtn${routeAnimOn ? ' on' : ''}" title="이동 경로 애니메이션 켜기/끄기">${ic('route')}동선 애니메이션</button>`, { position: naver.maps.Position.TOP_RIGHT });
+  const animCtl = new naver.maps.CustomControl(`<button class="mapBtn${routeAnimOn ? ' on' : ''}" title="이동 경로 애니메이션 켜기/끄기">${ic('route')}동선</button>`, { position: naver.maps.Position.TOP_RIGHT });
   animCtl.setMap(map);
   const animEl = animCtl.getElement(); const animBtn = animEl.querySelector ? (animEl.querySelector('button') || animEl) : animEl[0];
   animBtn.addEventListener('click', () => { routeAnimOn = !routeAnimOn; animBtn.classList.toggle('on', routeAnimOn); startRouteAnim(); });
@@ -630,7 +648,8 @@ async function geocodePending(){
 const isMobile = () => matchMedia('(max-width:860px)').matches;
 let lastPano = null;
 const panoVisible = () => isMobile() ? $('#panoWin').classList.contains('open') : !$('#panoWin').classList.contains('min');
-function openPano(){
+let panoUserClosed = false;
+function openPano(){ panoUserClosed = false;
   const w = $('#panoWin'); if(isMobile()){ if(!w.classList.contains('open') && !uiStack.includes('pano')) uiPush('pano'); w.classList.add('open'); setSheet('peek'); } else w.classList.remove('min');
   if(lastPano){ pano = null; $('#pano').innerHTML = ''; ensurePano(lastPano.pos, lastPano.pov); }
 }
@@ -663,7 +682,7 @@ $('#panoBig').onclick = () => {
 };
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && isBigNow()){ if(!uiClose('big')) setPanoBig(false); } });
 function closePanoRaw(){ setPanoBig(false); const w = $('#panoWin'); if(isMobile()) w.classList.remove('open'); else w.classList.add('min'); }
-function closePano(){ closePanoRaw(); uiStack.includes('pano') ? uiClose('pano') : uiClose('big'); }
+function closePano(){ panoUserClosed = true; closePanoRaw(); uiStack.includes('pano') ? uiClose('pano') : uiClose('big'); }
 $('#panoOpen').onclick = openPano;
 $('#panoClose').onclick = closePano;
 function ensurePano(pos, pov){
@@ -821,6 +840,7 @@ function select(id, pan){
   assignFor = null;
   const pos = new naver.maps.LatLng(s.lat, s.lng);
   if(tempMarker){ tempMarker.setMap(null); tempMarker = null; }
+  if(!isMobile() && !panoUserClosed && !panoVisible()) openPano();
   ensurePano(pos, s.pov);
   showHud(s, true);
   $('#scroll').scrollTop = 0;
@@ -959,7 +979,7 @@ function showHud(s, saved){
     <div class="row">${CATS.map(c=>`<button class="chip" style="--c:${c.color}" data-q="${c.q}">${ic(c.icon)}${c.q}</button>`).join('')}</div>
     <div class="nearList" id="nearList">${kakaoReady ? '<div class="nl-msg">찾는 중…</div>' : `<div class="nl-msg">주변 주차장·식당 목록은 카카오 키가 설정되면 보입니다. 지금은 위 버튼으로 네이버 검색을 엽니다.</div>`}</div>
     <div class="acts2">${saved
-      ? `<button id="hudPano">${ic('camera')}로드뷰</button><button id="hudPov">${ic('pin')}앵글 저장</button><button id="hudEdit">${ic('edit')}편집</button><button id="hudOpen">${ic('open')}네이버</button>`
+      ? `<button id="hudPano">${ic('camera')}로드뷰</button><button id="hudPov" class="editOnly">${ic('pin')}앵글 저장</button><button id="hudEdit" class="editOnly">${ic('edit')}편집</button><button id="hudOpen">${ic('open')}네이버</button>`
       : `<button id="hudAdd" class="primary">${ic('plus')}이 위치를 장소로 추가</button><button id="hudPano" class="wide">${ic('camera')}로드뷰</button><button id="hudOpen" class="wide">${ic('open')}네이버 지도</button>`}</div>`;
   $('#hudPano').onclick = openPano;
   $('#hudClose').onclick = () => { h.style.display = 'none'; clearNearby(); near.key = ''; };
@@ -1035,6 +1055,18 @@ $('#btnDelete').onclick = () => { if(deleteStop(editing)) $('#dlgStop').close();
 /* ---------- 상단 버튼 ---------- */
 $('#btnAdd').onclick = () => { addMode = !addMode; $('#btnAdd').classList.toggle('on', addMode); if(addMode) toast('지도에서 촬영 장소를 클릭하세요'); };
 $('#btnKey').onclick = () => $('#dlgKey').showModal();
+// 보기 / 편집 모드: 평소에는 일정만 깔끔하게, 편집을 누르면 추가·순서·삭제·공용 반영 도구가 나타난다
+function setEditing(on){
+  document.body.classList.toggle('editing', on); $('#btnMode').setAttribute('aria-pressed', on);
+  $('#btnMode').innerHTML = ic(on ? 'check' : 'edit') + (on ? '완료' : '편집');
+  if(!on && reorder){ reorder = false; $('#btnOrder').classList.remove('on'); }
+  if(!on && addMode){ addMode = false; $('#btnAdd').classList.remove('on'); }
+  renderList(); if(isMobile()) setSheet(on && sheetState === 'peek' ? 'half' : sheetState);
+}
+$('#btnMode').onclick = () => setEditing(!document.body.classList.contains('editing'));
+$('#btnOrder').onclick = () => { reorder = !reorder; $('#btnOrder').classList.toggle('on', reorder);
+  $('#btnOrder').innerHTML = ic('order') + (reorder ? '순서 완료' : '순서 변경'); renderList();
+  if(reorder) toast('▲▼로 순서를 바꾸세요. 시간은 자리에 남고 장소만 바뀝니다', 3500); };
 $('#formKey').addEventListener('submit', e => { const f = e.target;
   localStorage.setItem(KEYSTORE, JSON.stringify({ key: f.key.value.trim(), legacy: f.legacy.checked })); location.reload(); });
 $('#btnExport').onclick = () => {
