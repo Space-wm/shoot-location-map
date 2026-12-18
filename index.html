@@ -174,6 +174,10 @@ dialog::backdrop{background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(6px);ba
 .foot{display:flex;justify-content:space-between;gap:8px;margin-top:18px;flex-wrap:wrap}
 .hint{font-size:13.5px;color:var(--mute);line-height:1.65}
 .hint code{background:var(--soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.okline{margin:14px 0 0;padding:10px 14px;border-radius:14px;background:var(--soft);font-size:14px;font-weight:600}
+.tokLinks{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0}
+.tokLinks a{color:var(--g1);font-weight:600;text-decoration:none}
+button.linkish{background:transparent;border-color:transparent;color:var(--mute);padding:0 6px;font-size:13.5px}
 .steps{margin:10px 0 0;padding-left:20px;font-size:14.5px;line-height:1.7}
 .toast{position:fixed;left:50%;top:calc(var(--safe-t) + 14px);transform:translateX(-50%);background:rgba(17,18,22,.8);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);color:#fff;padding:11px 16px;border-radius:16px;font-size:14px;z-index:999;opacity:0;transition:opacity .2s;pointer-events:none;width:max-content;max-width:calc(100vw - 32px);text-align:center}
 .toast.show{opacity:1}
@@ -275,14 +279,28 @@ dialog::backdrop{background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(6px);ba
 <!-- 공용 일정에 반영 -->
 <dialog id="dlgShare"><form class="dlg" method="dialog">
   <h2>공용 일정에 반영</h2>
-  <p class="hint">팀원 모두가 보는 일정은 저장소의 <code>stops.json</code> 파일입니다. 지금 화면의 일정으로 그 파일을 바꾸면 1~2분 뒤 모두에게 보입니다.</p>
-  <ol class="steps">
-    <li>아래 버튼을 누르면 일정이 <b>복사</b>되고 GitHub 편집 화면이 새 탭으로 열립니다.</li>
-    <li>편집 칸을 누르고 <b>전체 선택(Ctrl/Cmd+A) → 붙여넣기(Ctrl/Cmd+V)</b></li>
-    <li>오른쪽 위 <b>Commit changes</b> → 다시 <b>Commit changes</b></li>
-  </ol>
-  <p class="hint">GitHub 계정이 저장소에 <b>협업자(Collaborator)</b>로 초대되어 있어야 저장할 수 있습니다.</p>
-  <div class="foot"><button value="cancel">닫기</button><button type="button" class="primary" id="btnShareGo">복사하고 GitHub 열기</button></div>
+  <p class="hint">지금 화면의 일정을 팀원 모두가 보는 공용 일정(<code>stops.json</code>)으로 저장합니다. 저장 후 1~2분 뒤 모두의 화면에 보입니다.</p>
+  <div id="shTokenOn" hidden>
+    <p class="okline">이 기기에 GitHub 토큰이 저장되어 있습니다. 버튼 한 번으로 저장돼요.</p>
+  </div>
+  <div id="shTokenOff" hidden>
+    <p class="hint" style="margin-top:12px"><b>처음 한 번만</b> GitHub 토큰을 넣으면, 다음부터는 버튼 한 번으로 저장됩니다.</p>
+    <ol class="steps">
+      <li>아래 <b>토큰 만들기</b>를 눌러 GitHub에 로그인합니다.
+        <div class="tokLinks"><a id="tokOwner" target="_blank" rel="noopener">저장소 주인용 토큰 만들기 ›</a><a id="tokTeam" target="_blank" rel="noopener">팀원(협업자)용 토큰 만들기 ›</a></div></li>
+      <li><b>주인용</b>: Repository access → <b>Only select repositories</b> → <code>shoot-location-map</code>, Permissions → <b>Contents: Read and write</b><br>
+        <b>팀원용</b>: <code>public_repo</code>만 체크된 상태 그대로</li>
+      <li>맨 아래 <b>Generate token</b> → 나온 토큰을 복사해 아래 칸에 붙여넣기</li>
+    </ol>
+    <label for="ghToken">GitHub 토큰</label><input id="ghToken" type="password" autocomplete="off" placeholder="github_pat_… 또는 ghp_…">
+    <p class="hint">토큰은 <b>이 기기 브라우저에만</b> 저장되고 GitHub에만 보내집니다. 여러 사람이 쓰는 공용 PC에서는 넣지 마세요.</p>
+  </div>
+  <div class="foot">
+    <button type="button" id="btnShareManual" class="linkish">직접 붙여넣기</button>
+    <button type="button" id="btnTokenClear" class="linkish" hidden>토큰 지우기</button>
+    <span style="flex:1"></span>
+    <button value="cancel">닫기</button><button type="button" class="primary" id="btnShareSave">공용 일정에 저장</button>
+  </div>
 </form></dialog>
 
 <input type="file" id="fileImport" accept=".json,application/json" hidden>
@@ -334,13 +352,13 @@ const toNum = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
 const hasPos = s => Number.isFinite(s.lat) && Number.isFinite(s.lng);
 const sig = arr => JSON.stringify(clean(arr));
 
-let geoErr = '';
+let geoErr = '', loadedSig = '';
 async function fetchJson(url){ const r = await fetch(url, {cache:'no-store'}); if(!r.ok) throw new Error(r.status); return r.json(); }
 async function loadData(){
   try{ const v = await fetchJson('stops.json'); shared = Array.isArray(v) ? v : (v.stops || []); }
   catch(e){ shared = SAMPLE; toast('공용 일정(stops.json)을 불러오지 못했습니다'); }
   shared.forEach((s,i) => { s.id = s.id || 'p'+i; s.lat = toNum(s.lat); s.lng = toNum(s.lng); });
-  sharedSig = sig(shared);
+  sharedSig = sig(shared); loadedSig = sharedSig;
   let draft = null; try{ draft = JSON.parse(localStorage.getItem(STORE)); }catch(e){}
   if(draft && Array.isArray(draft.stops) && draft.base !== sharedSig){
     // 공용 일정이 그 사이 바뀌었으면, 내 수정은 지키면서 새로 생긴 장소·주소·좌표를 가져온다
@@ -829,15 +847,59 @@ function repoInfo(){
   const repo = location.hostname.endsWith('.github.io') ? (location.pathname.split('/')[1] || 'shoot-location-map') : 'shoot-location-map';
   return { owner, repo };
 }
-$('#btnShare').onclick = () => $('#dlgShare').showModal();
-$('#btnShareGo').onclick = async () => {
+const TOKEN_KEY = 'locmap.ghtoken.v1';
+const getToken = () => { try{ return localStorage.getItem(TOKEN_KEY) || ''; }catch(e){ return ''; } };
+function openShare(){
+  const has = !!getToken(), { owner, repo } = repoInfo();
+  $('#shTokenOn').hidden = !has; $('#shTokenOff').hidden = has; $('#btnTokenClear').hidden = !has; $('#ghToken').value = '';
+  $('#tokOwner').href = `https://github.com/settings/personal-access-tokens/new?name=${encodeURIComponent(repo)}&target_name=${encodeURIComponent(owner)}&contents=write&expires_in=none`;
+  $('#tokTeam').href = `https://github.com/settings/tokens/new?scopes=public_repo&description=${encodeURIComponent(repo + ' 일정 저장')}`;
+  $('#btnShareSave').disabled = false; $('#btnShareSave').textContent = '공용 일정에 저장';
+  $('#dlgShare').showModal();
+}
+$('#btnShare').onclick = openShare;
+$('#btnTokenClear').onclick = () => { localStorage.removeItem(TOKEN_KEY); toast('이 기기에서 토큰을 지웠습니다'); openShare(); };
+// GitHub API로 stops.json을 바로 커밋한다 (UTF-8 ↔ base64)
+const b64enc = t => btoa(unescape(encodeURIComponent(t)));
+const b64dec = t => decodeURIComponent(escape(atob(t.replace(/\s/g, ''))));
+const normShared = arr => arr.map((s,i) => ({ ...s, id: s.id || 'p'+i, lat: toNum(s.lat), lng: toNum(s.lng) }));
+$('#btnShareSave').onclick = async () => {
+  let token = getToken();
+  if(!token){ token = $('#ghToken').value.trim(); if(!token){ $('#ghToken').focus(); toast('GitHub 토큰을 붙여넣어 주세요'); return; } }
+  const { owner, repo } = repoInfo(), url = `https://api.github.com/repos/${owner}/${repo}/contents/stops.json`;
+  const hdr = { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  const btn = $('#btnShareSave'); btn.disabled = true; btn.textContent = '저장 중…';
+  const fail = msg => { btn.disabled = false; btn.textContent = '공용 일정에 저장'; toast(msg, 7000); };
+  try{
+    const cur = await fetch(url + '?ref=main', { headers: hdr, cache: 'no-store' });
+    if(cur.status === 401) return fail('토큰이 올바르지 않거나 만료되었습니다. 토큰을 지우고 새로 넣어 주세요');
+    if(!cur.ok) return fail(`GitHub에서 공용 일정을 읽지 못했습니다 (${cur.status})`);
+    const meta = await cur.json();
+    let remote = []; try{ const v = JSON.parse(b64dec(meta.content)); remote = Array.isArray(v) ? v : (v.stops || []); }catch(e){}
+    if(sig(normShared(remote)) !== loadedSig && !confirm('이 화면을 연 뒤에 다른 사람이 공용 일정을 바꿨습니다.\n내 화면의 일정으로 덮어쓸까요?\n(취소하면 저장하지 않습니다. 새로고침하면 최신 일정을 볼 수 있어요)'))
+      return fail('저장을 취소했습니다');
+    const text = JSON.stringify(clean(sorted()), null, 2) + '\n';
+    const put = await fetch(url, { method: 'PUT', headers: { ...hdr, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: '사이트에서 촬영 일정 수정', content: b64enc(text), sha: meta.sha, branch: 'main' }) });
+    if(put.status === 401) return fail('토큰이 올바르지 않거나 만료되었습니다. 토큰을 지우고 새로 넣어 주세요');
+    if(put.status === 403 || put.status === 404) return fail('이 토큰으로는 저장 권한이 없습니다. 저장소 협업자로 초대됐는지, 토큰 권한(Contents 쓰기 / public_repo)을 확인하세요');
+    if(put.status === 409) return fail('그 사이 다른 저장이 있었습니다. 다시 눌러 주세요');
+    if(!put.ok) return fail(`저장하지 못했습니다 (${put.status})`);
+    try{ localStorage.setItem(TOKEN_KEY, token); }catch(e){}
+    shared = JSON.parse(JSON.stringify(clean(stops))); sharedSig = sig(shared); loadedSig = sharedSig;
+    localStorage.removeItem(STORE); updateBanner();
+    $('#dlgShare').close();
+    toast('공용 일정에 저장했습니다. 1~2분 뒤 팀원 화면에도 보입니다', 5000);
+  }catch(e){ fail('네트워크 오류로 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요'); }
+};
+$('#btnShareManual').onclick = async () => {
   const text = JSON.stringify(clean(stops), null, 2) + '\n', { owner, repo } = repoInfo();
   let copied = false;
   try{ await navigator.clipboard.writeText(text); copied = true; }catch(e){}
   if(!copied){ const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); copied = document.execCommand('copy'); t.remove(); }
   window.open(`https://github.com/${owner}/${repo}/edit/main/stops.json`, '_blank', 'noopener');
   $('#dlgShare').close();
-  toast(copied ? '일정을 복사했습니다. GitHub 편집 칸에 전체 선택 후 붙여넣고 Commit 하세요' : '복사에 실패했습니다. 내려받기 버튼으로 파일을 받아 올려 주세요');
+  toast(copied ? '일정을 복사했습니다. GitHub 편집 칸에 전체 선택 후 붙여넣고 Commit 하세요' : '복사에 실패했습니다. 내려받기 버튼으로 파일을 받아 올려 주세요', 6000);
 };
 $('#fileImport').onchange = async e => {
   try{ const arr = JSON.parse(await e.target.files[0].text()); if(!Array.isArray(arr)) throw 0;
@@ -894,7 +956,7 @@ function pickResult(r){
     const s = assignFor; assignFor = null;
     s.lat = r.lat; s.lng = r.lng; if(!s.address) s.address = r.address || r.name;
     save(); renderList(); drawMarkers(); select(s.id, true);
-    toast(`“${s.title}” 위치를 지정했습니다. 팀원과 공유하려면 JSON 저장 → stops.json 교체`);
+    toast(`“${s.title}” 위치를 지정했습니다. 팀원과 공유하려면 '공용 반영'을 누르세요`);
     return;
   }
   onMapClick(pos, r.category === '주소' ? { title:'', address:r.name } : { title:r.name, address:r.address, category:r.category });
