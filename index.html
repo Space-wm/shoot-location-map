@@ -520,8 +520,8 @@ function carTime(a, b, fetchIt = true){
 const carLabel = dv => dv.live ? `차량 ${dv.min}분 <em class="rt">실시간</em>` : `차량 약 ${dv.min}분`;
 function routeUrl(a, b){
   const n = x => encodeURIComponent(x.title || x.address || '경유지');
-  if(isMobile()) return `nmap://route/car?slat=${a.lat}&slng=${a.lng}&sname=${n(a)}&dlat=${b.lat}&dlng=${b.lng}&dname=${n(b)}&appname=${encodeURIComponent(location.origin)}`;
-  return `https://map.kakao.com/link/by/car/${n(a)},${a.lat},${a.lng}/${n(b)},${b.lat},${b.lng}`;
+  if(isMobile()) return `nmap://route/car?slat=${+a.lat}&slng=${+a.lng}&sname=${n(a)}&dlat=${+b.lat}&dlng=${+b.lng}&dname=${n(b)}&appname=${encodeURIComponent(location.origin)}`;
+  return `https://map.kakao.com/link/by/car/${n(a)},${+a.lat},${+a.lng}/${n(b)},${+b.lat},${+b.lng}`;
 }
 const fmtKm = km => km < 1 ? Math.round(km*1000) + 'm' : km.toFixed(1) + 'km';
 const openNotes = new Set();
@@ -1008,7 +1008,7 @@ function openPoi(pl, cat, m){
     <b>${esc(pl.place_name)}</b><div class="pd">걸어서 약 ${Math.max(1, Math.round((+pl.distance||0)/67))}분 · ${esc(pl.distance)}m</div>
     <div class="pd">${esc(pl.road_address_name || pl.address_name)}</div>${pl.phone?`<div class="pd">전화 ${esc(pl.phone)}</div>`:''}
     <div class="pl"><a href="${esc(naverSearchUrl(pl.place_name, +pl.y, +pl.x))}" target="_blank" rel="noopener">네이버에서 보기</a>
-    <a href="${esc(pl.place_url)}" target="_blank" rel="noopener">카카오에서 보기</a></div></div>`);
+    <a href="${/^https:\/\//.test(pl.place_url||'') ? esc(pl.place_url) : '#'}" target="_blank" rel="noopener">카카오에서 보기</a></div></div>`);
   nearInfo.open(map, m);
 }
 function syncNearBtns(){
