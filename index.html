@@ -149,11 +149,11 @@ html,body{touch-action:manipulation;overscroll-behavior:none}
 .panoWin .x{position:absolute;z-index:41;right:10px;top:10px;width:40px;min-height:40px;padding:0;border-radius:50%}
 .empty{position:absolute;inset:0;display:grid;place-items:center;color:#c7c9d1;font-size:14.5px;text-align:center;padding:24px;line-height:1.6;background:linear-gradient(160deg,#1b2a4a,#2a2560)}
 [hidden]{display:none!important}
-.zoomBox{position:fixed;z-index:24;right:14px;top:calc(var(--safe-t) + 208px);display:none;flex-direction:column;border-radius:16px;overflow:hidden;padding:0}
+.zoomBox{position:fixed;z-index:24;right:14px;top:calc(var(--safe-t) + 256px);display:none;flex-direction:column;border-radius:16px;overflow:hidden;padding:0}
 .zoomBox button{width:44px;min-height:44px;padding:0;border:0;border-radius:0;background:transparent;font-size:22px;font-weight:500}
 .zoomBox button+button{border-top:1px solid var(--line)}
 .zoomBox button:disabled{opacity:.3}
-.panoFab{position:fixed;z-index:24;right:14px;top:calc(var(--safe-t) + 152px);border-radius:999px;min-height:44px;display:none}
+.panoFab{position:fixed;z-index:24;right:14px;top:calc(var(--safe-t) + 200px);border-radius:999px;min-height:44px;display:none}
 
 /* 지도 위 버튼 · 마커 */
 .mapBtn{margin:8px 10px 0 0;min-height:40px;font-size:13px;border-radius:999px;background:rgba(255,255,255,.72);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);color:#111216;border:1px solid rgba(255,255,255,.9);box-shadow:0 4px 14px rgba(0,0,0,.15)}
@@ -166,6 +166,18 @@ html,body{touch-action:manipulation;overscroll-behavior:none}
 .comet{position:relative;width:18px;height:18px;border-radius:50%;background:#fff;border:4px solid var(--c);box-shadow:0 0 0 4px rgba(255,255,255,.6),0 0 16px 5px var(--c)}
 .comet::after{content:'';position:absolute;inset:-10px;border-radius:50%;border:2px solid var(--c);animation:ping 1.2s ease-out infinite}
 @keyframes ping{from{transform:scale(.4);opacity:.9}to{transform:scale(1.4);opacity:0}}
+.park{display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,#2b8a3e 12%,transparent);font-size:14px;line-height:1.5}
+.park svg{flex:none;width:18px;height:18px;color:#2b8a3e;margin-top:1px}
+.pk{display:flex;gap:4px;align-items:center;font-size:12.5px;color:#2b8a3e;font-weight:600;margin-top:3px}
+.pk svg{width:14px;height:14px;flex:none}
+.nearList{display:grid;gap:4px;margin-top:8px}
+.nl-h{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--c);margin-top:6px}
+.nl-h svg{width:16px;height:16px}
+.nl-i{display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:left;min-height:40px;padding:6px 12px;border-radius:12px;font-size:14px}
+.nl-i b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nl-i span{flex:none;font-size:12.5px;color:var(--mute)}
+.nl-msg{font-size:13px;color:var(--mute);line-height:1.5}
+.mapBtn.busy{opacity:.6}
 .poi{display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap;font-family:-apple-system,"Apple SD Gothic Neo",sans-serif}
 .poi span{width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid var(--c);color:var(--c);display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.25)}
 .poi span svg.i{width:16px;height:16px;stroke-width:2.2}
@@ -268,7 +280,8 @@ button.linkish{background:transparent;border-color:transparent;color:var(--mute)
     <div><label>위도</label><input name="lat" placeholder="비우면 나중에 검색으로 지정"></div>
     <div><label>경도</label><input name="lng"></div>
   </div>
-  <label>메모 (주차·전원·화장실·허가 등)</label><textarea name="notes"></textarea>
+  <label>주차 정보</label><input name="parking" placeholder="예) 건물 지하 주차 가능 · 2시간 무료 / 주차 불가, 옆 공영주차장 이용">
+  <label>메모 (전원·화장실·허가 등)</label><textarea name="notes"></textarea>
   <label>근처 식당·카페 메모 (한 줄에 하나)</label><textarea name="nearby" placeholder="점심: ○○국밥 (도보 3분)&#10;카페: ○○커피 (단체석 有)"></textarea>
   <div class="foot">
     <button type="button" id="btnDelete" style="color:var(--warn)">일정 삭제</button>
@@ -441,6 +454,7 @@ function renderList(){
         <div class="num">${n}</div>
         <div><div class="t">${esc(s.time || '시간 미정')}</div><div class="n">${esc(s.title)}</div>
         ${s.scene || s.address ? `<div class="s">${esc(s.scene)}${s.scene&&s.address?' · ':''}${esc(s.address)}</div>` : ''}
+        ${s.parking ? `<div class="pk">${ic('parking')}${esc(s.parking)}</div>` : ''}
         ${hasPos(s) ? '' : `<div class="nopos">${ic('pin')}${s.address && geoErr ? '주소로 위치를 못 찾음 · 눌러서 원인 보기' : '위치 지정 필요 · 눌러서 검색'}</div>`}</div>
         <div class="acts">${reorder
           ? `<button class="mv" data-dir="-1" title="위로" aria-label="${esc(s.title)} 위로" ${i===0?'disabled':''}>${ic('up')}</button><button class="mv" data-dir="1" title="아래로" aria-label="${esc(s.title)} 아래로" ${i===d.stops.length-1?'disabled':''}>${ic('down')}</button>`
@@ -536,6 +550,10 @@ function initMap(){
   animCtl.setMap(map);
   const animEl = animCtl.getElement(); const animBtn = animEl.querySelector ? (animEl.querySelector('button') || animEl) : animEl[0];
   animBtn.addEventListener('click', () => { routeAnimOn = !routeAnimOn; animBtn.classList.toggle('on', routeAnimOn); startRouteAnim(); });
+  const nearCtl = new naver.maps.CustomControl(`<button class="mapBtn" title="표기한 장소마다 가까운 주차장·식당 표시">${ic('parking')}주차·식당</button>`, { position: naver.maps.Position.TOP_RIGHT });
+  nearCtl.setMap(map);
+  const nearEl = nearCtl.getElement(); const nearBtn = nearEl.querySelector ? (nearEl.querySelector('button') || nearEl) : nearEl[0];
+  nearBtn.addEventListener('click', () => showAllNearby(!allNear.on, nearBtn));
   streetLayer = new naver.maps.StreetLayer();
   naver.maps.Event.addListener(map, 'click', e => onMapClick(e.coord));
   drawMarkers();
@@ -741,26 +759,58 @@ function naverSearchUrl(q, lat, lng){
   return `https://map.naver.com/p/search/${encodeURIComponent(q)}?c=${x.toFixed(2)},${y.toFixed(2)},17,0,0,0,dh`;
 }
 /* ---------- 근처 장소 아이콘 (카카오 장소 검색 → 네이버 지도 위 표시) ---------- */
+// 표시하는 주변 정보는 주차장과 식당 두 가지만
 const CATS = [
-  { q:'음식점', icon:'food',    color:'#e8590c', code:'FD6' },
-  { q:'카페',   icon:'cafe',    color:'#8d5524', code:'CE7' },
-  { q:'편의점', icon:'store',   color:'#1971c2', code:'CS2' },
-  { q:'주차장', icon:'parking', color:'#2b8a3e', code:'PK6' },
-  { q:'화장실', icon:'wc',      color:'#6741d9', kw:'화장실' }
+  { q:'주차장', icon:'parking', color:'#2b8a3e', code:'PK6', top:3 },
+  { q:'음식점', icon:'food',    color:'#e8590c', code:'FD6', top:5 }
 ];
+const walkMin = m => Math.max(1, Math.round((+m || 0) / 67));
+// 한 장소 주변의 주차장·식당 (카카오, 거리순, 장소별로 기억해 둔다)
+const nearCache = {};
+async function nearbyFor(s){
+  const k = `${s.lat},${s.lng}`; if(nearCache[k]) return nearCache[k];
+  const out = {};
+  for(const c of CATS){
+    let list = await searchPlaces(c, s.lat, s.lng, 500, 1);
+    if(list.length < 2) list = await searchPlaces(c, s.lat, s.lng, 1000, 1);
+    out[c.q] = list;
+  }
+  return nearCache[k] = out;
+}
+// 지도 버튼: 표기한 모든 장소 주변의 주차장·식당을 한 번에 표시
+let allNear = { on:false, markers:[] };
+async function showAllNearby(on, btn){
+  allNear.markers.forEach(m => m.setMap(null)); allNear.markers = []; allNear.on = on;
+  btn.classList.toggle('on', on);
+  if(!on) return;
+  if(!kakaoReady){ allNear.on = false; btn.classList.remove('on'); toast('주차장·식당 검색에는 카카오 키가 필요합니다. ' + kakaoHelp().replace(/<[^>]+>/g, ''), 8000); return; }
+  btn.classList.add('busy'); const seen = new Set(); let np = 0, nf = 0;
+  for(const s of sorted().filter(hasPos)){
+    const r = await nearbyFor(s); if(!allNear.on) break;
+    CATS.forEach(c => (r[c.q] || []).slice(0, c.top).forEach(pl => {
+      if(seen.has(pl.id)) return; seen.add(pl.id); c.q === '주차장' ? np++ : nf++;
+      const m = new naver.maps.Marker({ map, position:new naver.maps.LatLng(+pl.y, +pl.x), zIndex:300, title:pl.place_name,
+        icon:{ content:`<div class="poi" style="--c:${c.color}"><span>${ic(c.icon)}</span><em>${esc(pl.place_name)}</em></div>`, anchor:new naver.maps.Point(14,14) } });
+      naver.maps.Event.addListener(m, 'click', () => openPoi(pl, c, m));
+      allNear.markers.push(m);
+    }));
+  }
+  btn.classList.remove('busy');
+  if(allNear.on) toast(`장소마다 가까운 주차장 ${np}곳 · 식당 ${nf}곳을 표시했습니다`, 4000);
+}
 let near = { key:'', radius:500, layers:{} }, nearCircle = null, nearInfo = null;
 function clearNearby(){
   Object.values(near.layers).forEach(l => l.markers.forEach(m => m.setMap(null)));
   near.layers = {}; if(nearCircle){ nearCircle.setMap(null); nearCircle = null; } if(nearInfo) nearInfo.close();
 }
-function searchPlaces(cat, lat, lng, radius){
+function searchPlaces(cat, lat, lng, radius, maxPages = 3){
   return new Promise(res => {
     const ps = new kakao.maps.services.Places();
     const opt = { x: lng, y: lat, radius, sort: kakao.maps.services.SortBy.DISTANCE };
     const out = []; let page = 1;
     const cb = (data, status, pg) => {
       if(status === kakao.maps.services.Status.OK) out.push(...data);
-      if(status === kakao.maps.services.Status.OK && pg && pg.hasNextPage && page < 3){ page++; pg.nextPage(); } else res(out);
+      if(status === kakao.maps.services.Status.OK && pg && pg.hasNextPage && page < maxPages){ page++; pg.nextPage(); } else res(out);
     };
     cat.code ? ps.categorySearch(cat.code, cb, opt) : ps.keywordSearch(cat.kw, cb, opt);
   });
@@ -795,7 +845,7 @@ function openPoi(pl, cat, m){
   nearInfo.open(map, m);
 }
 function syncNearBtns(){
-  document.querySelectorAll('#hud [data-q]').forEach(b => { const c = CATS.find(x => x.q === b.dataset.q), l = near.layers[c.q];
+  document.querySelectorAll('#hud .chip[data-q]').forEach(b => { const c = CATS.find(x => x.q === b.dataset.q), l = near.layers[c.q];
     b.classList.toggle('on', !!l); b.innerHTML = `${ic(c.icon)}${c.q}${l ? ` <b>${l.count}</b>` : ''}`; });
 }
 
@@ -807,10 +857,12 @@ function showHud(s, saved){
   h.innerHTML = `<button class="close" id="hudClose" aria-label="닫기">${ic('x')}</button><div class="ht">${saved ? `${s._n||''}번 · ${esc(s.time || '시간 미정')}` : (s.picked ? '검색한 장소' : '선택한 위치')}</div>
     <h3>${esc(s.title)}</h3>
     ${s.scene || s.address ? `<div class="meta">${esc(s.scene)}${s.scene && s.address ? ' · ' : ''}${esc(s.address)}</div>` : ''}
+    ${s.parking ? `<div class="park">${ic('parking')}<span><b>주차</b> ${esc(s.parking)}</span></div>` : ''}
     ${s.notes ? `<div class="memo">${esc(s.notes)}</div>` : ''}
     ${memo.length ? `<div class="memo">${memo.map(esc).join('<br>')}</div>` : ''}
-    <div class="lbl">주변 찾기</div>
+    <div class="lbl">주변 주차장 · 식당</div>
     <div class="row">${CATS.map(c=>`<button class="chip" style="--c:${c.color}" data-q="${c.q}">${ic(c.icon)}${c.q}</button>`).join('')}</div>
+    <div class="nearList" id="nearList">${kakaoReady ? '<div class="nl-msg">찾는 중…</div>' : `<div class="nl-msg">주변 주차장·식당 목록은 카카오 키가 설정되면 보입니다. 지금은 위 버튼으로 네이버 검색을 엽니다.</div>`}</div>
     <div class="acts2">${saved
       ? `<button id="hudPano">${ic('camera')}로드뷰</button><button id="hudPov">${ic('pin')}앵글 저장</button><button id="hudEdit">${ic('edit')}편집</button><button id="hudOpen">${ic('open')}네이버</button>`
       : `<button id="hudAdd" class="primary">${ic('plus')}이 위치를 장소로 추가</button><button id="hudPano" class="wide">${ic('camera')}로드뷰</button><button id="hudOpen" class="wide">${ic('open')}네이버 지도</button>`}</div>`;
@@ -818,12 +870,26 @@ function showHud(s, saved){
   $('#hudClose').onclick = () => { h.style.display = 'none'; clearNearby(); near.key = ''; };
   const cap = $('#panoCap'); cap.hidden = false; cap.innerHTML = `${ic('pin')}${esc(saved ? `${s._n||''}. ${s.title}` : s.title)}`;
   const q0 = s.address || s.title;
-  h.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
+  h.querySelectorAll('.chip[data-q]').forEach(b => b.onclick = () => {
     const c = CATS.find(x => x.q === b.dataset.q);
     if(kakaoReady && map) toggleNearby(c, s, b);
     else window.open(naverSearchUrl(`${saved?q0+' ':''}${c.q}`, s.lat, s.lng), '_blank');
   });
   syncNearBtns();
+  if(kakaoReady && hasPos(s)) nearbyFor(s).then(r => {
+    const box = $('#nearList'); if(!box || `${s.lat},${s.lng}` !== near.key) return;
+    box.innerHTML = CATS.map(c => { const l = (r[c.q] || []).slice(0, c.top);
+      return `<div class="nl-h" style="--c:${c.color}">${ic(c.icon)}${c.q === '주차장' ? '가까운 주차장' : '가까운 식당'}</div>` + (l.length
+        ? l.map(pl => `<button class="nl-i" data-id="${esc(pl.id)}" data-q="${c.q}"><b>${esc(pl.place_name)}</b><span>도보 ${walkMin(pl.distance)}분 · ${esc(pl.distance)}m</span></button>`).join('')
+        : '<div class="nl-msg">1km 안에 결과가 없습니다</div>'); }).join('');
+    box.querySelectorAll('.nl-i').forEach(b => b.onclick = () => {
+      const c = CATS.find(x => x.q === b.dataset.q), pl = r[c.q].find(x => x.id === b.dataset.id); if(!pl) return;
+      const pos = new naver.maps.LatLng(+pl.y, +pl.x);
+      const m = new naver.maps.Marker({ map, position:pos, zIndex:310, icon:{ content:`<div class="poi" style="--c:${c.color}"><span>${ic(c.icon)}</span><em>${esc(pl.place_name)}</em></div>`, anchor:new naver.maps.Point(14,14) } });
+      (near.layers['_pick'] = near.layers['_pick'] || { markers:[] }).markers.push(m);
+      focusOn(pos, 17); openPoi(pl, c, m);
+    });
+  });
   $('#hudOpen').onclick = () => window.open(naverSearchUrl(q0 || `${s.lat},${s.lng}`, s.lat, s.lng), '_blank');
   if(saved){
     $('#hudEdit').onclick = () => openEdit(s);
@@ -842,8 +908,8 @@ function openEdit(s, coord, preset){
   $('#dlgTitle').textContent = s ? '장소 편집' : '장소 추가';
   $('#btnDelete').style.visibility = s ? 'visible' : 'hidden';
   const last = sorted().slice(-1)[0];
-  const v = s || { day: last?.day || '1일차', time:'', title:'', scene:'', address:'', lat: coord?.lat().toFixed(6), lng: coord?.lng().toFixed(6), notes:'', nearby:'', ...(preset || {}) };
-  ['day','time','title','scene','address','lat','lng','notes','nearby'].forEach(k => f[k].value = v[k] ?? '');
+  const v = s || { day: last?.day || '1일차', time:'', title:'', scene:'', address:'', lat: coord?.lat().toFixed(6), lng: coord?.lng().toFixed(6), notes:'', nearby:'', parking:'', ...(preset || {}) };
+  ['day','time','title','scene','address','lat','lng','parking','notes','nearby'].forEach(k => f[k].value = v[k] ?? '');
   if(!s && coord && naver.maps.Service){
     naver.maps.Service.reverseGeocode({ coords: coord, orders: 'roadaddr,addr' }, (st, res) => {
       if(st !== naver.maps.Service.Status.OK) return;
@@ -855,7 +921,7 @@ function openEdit(s, coord, preset){
 $('#formStop').addEventListener('submit', e => {
   if(e.submitter?.value !== 'ok') return;
   const f = e.target, d = {};
-  ['day','time','title','scene','address','notes','nearby'].forEach(k => d[k] = f[k].value.trim());
+  ['day','time','title','scene','address','parking','notes','nearby'].forEach(k => d[k] = f[k].value.trim());
   d.lat = toNum(f.lat.value.trim()); d.lng = toNum(f.lng.value.trim());
   if((d.lat === null) !== (d.lng === null)){ e.preventDefault(); toast('위도·경도를 둘 다 넣거나 둘 다 비워 두세요'); return; }
   if(editing) Object.assign(editing, d); else { d.id = 's' + Date.now().toString(36); stops.push(d); editing = d; }
