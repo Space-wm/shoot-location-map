@@ -68,6 +68,12 @@ html,body{touch-action:manipulation;overscroll-behavior:none}
 .live .go{grid-row:span 2;display:flex;flex-direction:column;gap:4px}
 .live .go a,.live .go button{min-height:32px;padding:0 10px;font-size:12.5px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-weight:600}
 .live .go a{background:var(--grad);color:#fff}
+.stop .nt,.stop .ntMore{grid-column:2 / -1;justify-self:stretch}
+.stop .ntMore{justify-self:start}
+.stop .nt{margin-top:-4px;padding:7px 10px;border-radius:10px;background:light-dark(rgba(118,118,128,.09),rgba(118,118,128,.18));font-size:13px;line-height:1.55;white-space:pre-line;color:var(--ink);
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.stop .nt.open{display:block;-webkit-line-clamp:unset}
+.stop .ntMore{margin-top:-8px;min-height:30px;padding:0 4px;border:0;background:transparent;color:var(--g1);font-size:12.5px;font-weight:600}
 .stop .dist{color:var(--g1);font-weight:600}
 .me{width:18px;height:18px;border-radius:50%;background:#0a84ff;border:3px solid #fff;box-shadow:0 0 0 6px rgba(10,132,255,.25),0 2px 6px rgba(0,0,0,.3)}
 @media (prefers-reduced-motion:reduce){.live .dot{animation:none}}
@@ -97,7 +103,7 @@ html,body{touch-action:manipulation;overscroll-behavior:none}
 .hud .ht{font-size:13px;color:var(--c,var(--g1));font-weight:700;padding-right:36px}
 .hud h3{margin:2px 0 2px;font-size:19px;line-height:1.25;letter-spacing:-.01em}
 .hud .meta{color:var(--mute);font-size:13.5px}
-.hud .memo{margin-top:8px;padding:8px 11px;background:light-dark(rgba(118,118,128,.1),rgba(118,118,128,.2));border-radius:12px;font-size:13.5px}
+.hud .memo{white-space:pre-line;line-height:1.55;margin-top:8px;padding:8px 11px;background:light-dark(rgba(118,118,128,.1),rgba(118,118,128,.2));border-radius:12px;font-size:13.5px}
 .hud .lbl{font-size:12.5px;color:var(--mute);margin:12px 0 6px;font-weight:600}
 .hud .row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}
 .hud .row::-webkit-scrollbar{display:none}
@@ -458,6 +464,7 @@ function routeUrl(a, b){
   return `https://map.kakao.com/link/by/car/${n(a)},${a.lat},${a.lng}/${n(b)},${b.lat},${b.lng}`;
 }
 const fmtKm = km => km < 1 ? Math.round(km*1000) + 'm' : km.toFixed(1) + 'km';
+const openNotes = new Set();
 function renderList(){
   const el = $('#list'), days = dayGroups(); let html = '', n = 0, totalKm = 0;
   days.forEach(d => {
@@ -476,7 +483,7 @@ function renderList(){
         ${hasPos(s) ? '' : `<div class="nopos">${ic('pin')}${s.address && geoErr ? '주소로 위치를 못 찾음 · 눌러서 원인 보기' : '위치 지정 필요 · 눌러서 검색'}</div>`}</div>
         <div class="acts">${reorder
           ? `<button class="mv" data-dir="-1" title="위로" aria-label="${esc(s.title)} 위로" ${i===0?'disabled':''}>${ic('up')}</button><button class="mv" data-dir="1" title="아래로" aria-label="${esc(s.title)} 아래로" ${i===d.stops.length-1?'disabled':''}>${ic('down')}</button>`
-          : `<button class="edit" title="편집" aria-label="${esc(s.title)} 편집">${ic('edit')}</button><button class="del" title="삭제" aria-label="${esc(s.title)} 삭제">${ic('trash')}</button>`}</div></div>`;
+          : `<button class="edit" title="편집" aria-label="${esc(s.title)} 편집">${ic('edit')}</button><button class="del" title="삭제" aria-label="${esc(s.title)} 삭제">${ic('trash')}</button>`}</div>${s.notes ? `<div class="nt${openNotes.has(s.id) ? ' open' : ''}">${esc(s.notes.trim())}</div>${s.notes.trim().split('\n').length > 3 || s.notes.length > 120 ? `<button type="button" class="ntMore" data-id="${esc(s.id)}">${openNotes.has(s.id) ? '메모 접기' : '메모 전체 보기'}</button>` : ''}` : ''}</div>`;
     });
   });
   if(stops.length > 1) html = `<div class="listHead"><button id="btnOrder" class="${reorder?'on':''}">${ic('order')}${reorder ? '순서 변경 완료' : '순서 변경'}</button></div>` + html;
@@ -490,6 +497,9 @@ function renderList(){
   });
   $('#btnOrder') && ($('#btnOrder').onclick = () => { reorder = !reorder; renderList();
     if(reorder) toast('▲▼로 순서를 바꾸세요. 시간은 자리에 남고 장소만 바뀝니다', 3500); });
+  el.querySelectorAll('.stop .ntMore').forEach(b => b.onclick = e => { e.stopPropagation();
+    const id = b.dataset.id, open = !openNotes.has(id); open ? openNotes.add(id) : openNotes.delete(id);
+    b.previousElementSibling.classList.toggle('open', open); b.textContent = open ? '메모 접기' : '메모 전체 보기'; });
   el.querySelectorAll('.stop .mv').forEach(b => b.onclick = e => { e.stopPropagation(); moveStop(b.closest('.stop').dataset.id, +b.dataset.dir); });
   el.querySelectorAll('.stop .edit').forEach(b => b.onclick = e => { e.stopPropagation(); openEdit(stops.find(s => s.id === b.closest('.stop').dataset.id)); });
   el.querySelectorAll('.stop .del').forEach(b => b.onclick = e => { e.stopPropagation(); deleteStop(stops.find(s => s.id === b.closest('.stop').dataset.id)); });
